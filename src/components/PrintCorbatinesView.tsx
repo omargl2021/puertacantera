@@ -72,8 +72,6 @@ export function PrintCorbatinesView({
         vehicle.label,
         vehicle.code,
         vehicle.plate ?? '',
-        vehicle.model ?? '',
-        vehicle.color ?? '',
       ]
         .join(' ')
         .toLowerCase();
@@ -144,12 +142,12 @@ export function PrintCorbatinesView({
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '');
       link.href = dataUrl;
-      link.download = `corbatin-9x19cm-${slug}.png`;
+      link.download = `corbatin-9x15cm-${slug}.png`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
       onNotify(
-        `Corbatín de ${item.user.name} (${item.vehicle.label}) descargado en 19 × 9 cm (300 DPI).`,
+        `Corbatín de ${item.user.name} (${item.vehicle.label}) descargado en ${CORBATIN_HEIGHT_CM} × ${CORBATIN_WIDTH_CM} cm (300 DPI).`,
       );
     } catch {
       onNotify('No se pudo generar el PNG del corbatín.');
@@ -353,7 +351,7 @@ export function PrintCorbatinesView({
                   </div>
 
                   {/* Corbatín visual preview */}
-                  <div className="mx-auto w-full max-w-[180px] overflow-hidden rounded-xl border border-line shadow-xs">
+                  <div className="mx-auto w-full max-w-[195px] overflow-hidden rounded-[14px] shadow-[0_8px_20px_rgba(23,20,17,0.12)]">
                     <CorbatinCard
                       user={item.user}
                       vehicle={item.vehicle}
@@ -390,7 +388,7 @@ export function PrintCorbatinesView({
                       className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-chip-line bg-white px-2.5 text-xs font-semibold text-ink transition-colors hover:bg-sand-2 disabled:opacity-50"
                     >
                       <Download className="size-3.5" />
-                      {downloadingId === item.id ? 'PNG...' : 'PNG 9×19'}
+                      {downloadingId === item.id ? 'PNG...' : 'PNG 9×15'}
                     </button>
                   </div>
                 </article>
@@ -439,7 +437,7 @@ export function PrintCorbatinesView({
                     {pageItems.map((item) => (
                       <div
                         key={item.id}
-                        className="corbatin-print-card overflow-hidden rounded-lg border border-dashed border-chip-line print:border-stone/40"
+                        className="corbatin-print-card overflow-hidden rounded-[14px] border border-dashed border-chip-line/70 print:rounded-none print:border-stone/35"
                       >
                         <CorbatinCard
                           user={item.user}

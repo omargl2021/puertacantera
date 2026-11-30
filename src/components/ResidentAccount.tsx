@@ -6,7 +6,6 @@ import {
   createScannedResidentData,
   formatHouseLabel,
   formatVehicleSummary,
-  ROLE_LABELS,
 } from '../utils/portalLogic';
 import { EntryPassModal } from './EntryPassModal';
 import { QrCodeSvg } from './QrCodeSvg';
@@ -64,10 +63,7 @@ export function ResidentAccount({
             {user.email}
             {user.phone ? ` · Tel. ${user.phone}` : ''}
           </span>
-          <span className="text-sm text-stone">
-            {ROLE_LABELS[user.role]}
-            {house ? ` · ${formatHouseLabel(house)}` : ''}
-          </span>
+          {house && <span className="text-sm text-stone">{formatHouseLabel(house)}</span>}
         </section>
 
         {/* Vehicle QR Card (1 per car with titular data) + Entry Pass button */}

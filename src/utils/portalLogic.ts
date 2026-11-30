@@ -108,10 +108,7 @@ export function validateRoleLimit(
 }
 
 export function formatVehicleSummary(vehicle: VehicleQrCode): string {
-  const parts = [vehicle.plate, vehicle.model, vehicle.color]
-    .map((p) => p?.trim())
-    .filter((p): p is string => Boolean(p));
-  return parts.join(' · ');
+  return (vehicle.plate ?? '').trim();
 }
 
 export function normalizeTextKey(value: string): string {
@@ -161,14 +158,12 @@ export function buildVehicleQrPayload(
     house ? `CASA:${formatHouseLabel(house)}` : null,
     `AUTO:${vehicle.label}`,
     vehicle.plate ? `PLACA:${vehicle.plate}` : null,
-    vehicle.model ? `MODELO:${vehicle.model}` : null,
-    vehicle.color ? `COLOR:${vehicle.color}` : null,
   ].filter((p): p is string => Boolean(p));
   return parts.join(' | ');
 }
 
 export function buildVehicleScanUrl(
-  user: Pick<PortalUser, 'residentKey' | 'name' | 'email' | 'phone' | 'role' | 'active'>,
+  user: Pick<PortalUser, 'residentKey' | 'name' | 'email' | 'phone' | 'active'>,
   vehicle: VehicleQrCode,
   house?: House | null,
   origin?: string,
@@ -185,12 +180,9 @@ export function buildVehicleScanUrl(
   params.set('name', user.name);
   if (user.phone) params.set('phone', user.phone);
   if (user.email) params.set('email', user.email);
-  params.set('role', user.role);
   if (house) params.set('house', formatHouseLabel(house));
   params.set('car', vehicle.label);
   if (vehicle.plate) params.set('plate', vehicle.plate);
-  if (vehicle.model) params.set('model', vehicle.model);
-  if (vehicle.color) params.set('color', vehicle.color);
   return `${resolvedOrigin.replace(/\/$/, '')}/?${params.toString()}`;
 }
 
@@ -206,13 +198,10 @@ export function createScannedResidentData(
     name: user.name,
     email: user.email,
     phone: user.phone,
-    role: user.role,
     houseLabel: house ? formatHouseLabel(house) : 'Sin casa asignada',
     active: user.active,
     vehicleLabel: vehicle.label,
     plate: vehicle.plate,
-    model: vehicle.model,
-    color: vehicle.color,
     qrValue: buildVehicleScanUrl(user, vehicle, house, origin),
   };
 }
@@ -252,25 +241,16 @@ export function parseResidentQrScanParams(
   const name = params.get('name')?.trim() || '';
   if (!name && !lookupCode) return null;
 
-  const rawRole = params.get('role') as UserRole | null;
-  const role: UserRole =
-    rawRole && ['resident', 'treasurer', 'admin', 'guard'].includes(rawRole)
-      ? rawRole
-      : 'resident';
-
   return {
     code: lookupCode || 'PC-QR',
     residentKey: params.get('key')?.trim() || 'RES001',
     name: name || 'Residente Puerta Cantera',
     email: params.get('email')?.trim() || '—',
     phone: params.get('phone')?.trim() || undefined,
-    role,
     houseLabel: params.get('house')?.trim() || 'Sin casa asignada',
     active: true,
     vehicleLabel: params.get('car')?.trim() || 'Auto 1',
     plate: params.get('plate')?.trim() || undefined,
-    model: params.get('model')?.trim() || undefined,
-    color: params.get('color')?.trim() || undefined,
     qrValue: `${(origin ?? 'https://puertacantera.app').replace(/\/$/, '')}/?${params.toString()}`,
   };
 }
@@ -979,21 +959,24 @@ export function generateVehicleQrCodes(
       detail?.plate !== undefined
         ? detail.plate.trim().toUpperCase() || undefined
         : prev?.plate;
-    const color =
-      detail?.color !== undefined ? detail.color.trim() || undefined : prev?.color;
-    const model =
-      detail?.model !== undefined ? detail.model.trim() || undefined : prev?.model;
 
     result.push({
       index: i,
       label: prev?.label ?? `Auto ${i}`,
       code: prev?.code ?? `PC-A${i}-${fnv1aNumber(`auto:${seedText}:${i}`)}`,
       plate,
-      color,
-      model,
     });
   }
   return result;
+}
+
+function sanitizeVehicleQrCodes(list: VehicleQrCode[]): VehicleQrCode[] {
+  return list.map((v) => ({
+    index: v.index,
+    label: v.label,
+    code: v.code,
+    ...(v.plate?.trim() ? { plate: v.plate.trim().toUpperCase() } : {}),
+  }));
 }
 
 export function normalizePortalDatabase(raw: PortalDatabase): PortalDatabase {
@@ -1027,10 +1010,11 @@ export function normalizePortalDatabase(raw: PortalDatabase): PortalDatabase {
     }
     usedKeys.add(residentKey);
     const carCount = typeof u.carCount === 'number' && Number.isFinite(u.carCount) ? u.carCount : 1;
-    const vehicleQrCodes =
+    const baseVehicleQrCodes =
       Array.isArray(u.vehicleQrCodes) && u.vehicleQrCodes.length === carCount
         ? u.vehicleQrCodes
         : generateVehicleQrCodes(`${u.email}-${u.id}`, carCount, u.vehicleQrCodes ?? []);
+    const vehicleQrCodes = sanitizeVehicleQrCodes(baseVehicleQrCodes);
     const qrCode = vehicleQrCodes[0]?.code ?? u.qrCode ?? '';
     const isPrimary = u.id === 'usr-admin' || (u.username ?? '').trim().toUpperCase() === 'ADMON';
     const username = isPrimary ? 'ADMON' : (u.username?.trim() || u.email);
@@ -1051,10 +1035,11 @@ export function normalizePortalDatabase(raw: PortalDatabase): PortalDatabase {
 
   const invitations = (raw.invitations ?? []).map((inv) => {
     const carCount = typeof inv.carCount === 'number' && Number.isFinite(inv.carCount) ? inv.carCount : 1;
-    const vehicleQrCodes =
+    const baseVehicleQrCodes =
       Array.isArray(inv.vehicleQrCodes) && inv.vehicleQrCodes.length === carCount
         ? inv.vehicleQrCodes
         : generateVehicleQrCodes(`${inv.email}-${inv.id}`, carCount, inv.vehicleQrCodes ?? []);
+    const vehicleQrCodes = sanitizeVehicleQrCodes(baseVehicleQrCodes);
     const qrCode = vehicleQrCodes[0]?.code ?? inv.qrCode ?? '';
     const residentKey =
       inv.residentKey?.trim().toUpperCase() ||
@@ -1069,11 +1054,20 @@ export function normalizePortalDatabase(raw: PortalDatabase): PortalDatabase {
     };
   });
 
+  const passes = (raw.passes ?? []).map((pass) => {
+    const legacyPass = pass as VisitPass & { vehicleModel?: unknown; vehicleColor?: unknown };
+    const cleanPass: VisitPass = { ...legacyPass };
+    delete (cleanPass as { vehicleModel?: unknown }).vehicleModel;
+    delete (cleanPass as { vehicleColor?: unknown }).vehicleColor;
+    return cleanPass;
+  });
+
   return {
     ...raw,
     houses,
     users,
     invitations,
+    passes,
   };
 }
 
@@ -1081,8 +1075,6 @@ export interface CreateVisitPassInput {
   visitorName: string;
   phone?: string;
   plate?: string;
-  vehicleModel?: string;
-  vehicleColor?: string;
   companions: number;
   accessType: VisitAccessType;
   validFrom: string;
@@ -1114,8 +1106,6 @@ export function createVisitPass(
     visitorName: input.visitorName.trim(),
     phone: input.phone?.trim() || undefined,
     plate: input.plate?.trim().toUpperCase() || undefined,
-    vehicleModel: input.vehicleModel?.trim() || undefined,
-    vehicleColor: input.vehicleColor?.trim() || undefined,
     companions: Math.max(0, Math.min(20, Math.round(input.companions))),
     accessType: input.accessType,
     validFrom: input.validFrom,
@@ -1292,7 +1282,7 @@ export interface InviteUserInput {
   email?: string;
   name?: string;
   phone?: string;
-  role: UserRole;
+  role?: UserRole;
   houseId: string | null;
   street?: string;
   exteriorNumber?: string;
@@ -1322,12 +1312,8 @@ function validateVehiclesInput(
   const seenInBatch = new Set<string>();
   for (let i = 0; i < carCount; i += 1) {
     const v = vehicles[i];
-    const hasColorOrModelField = v?.color !== undefined || v?.model !== undefined;
     if (!v?.plate?.trim()) {
       return `Completa la placa del Automóvil ${i + 1}.`;
-    }
-    if (hasColorOrModelField && (!v.color?.trim() || !v.model?.trim())) {
-      return `Completa placa, color y modelo del Automóvil ${i + 1}.`;
     }
     const plateKey = normalizePlateKey(v.plate);
     if (seenInBatch.has(plateKey)) {
@@ -1382,7 +1368,8 @@ export function inviteUser(
     };
   }
 
-  const roleLimitError = validateRoleLimit(db, input.role, { nextActive: true });
+  const resolvedRole: UserRole = input.role ?? 'resident';
+  const roleLimitError = validateRoleLimit(db, resolvedRole, { nextActive: true });
   if (roleLimitError) {
     return { db, error: roleLimitError };
   }
@@ -1450,7 +1437,7 @@ export function inviteUser(
     name: displayName,
     email,
     phone,
-    role: input.role,
+    role: resolvedRole,
     houseId: resolvedHouseId,
     active: true,
     qrCode,
@@ -1464,7 +1451,7 @@ export function inviteUser(
     email,
     name: displayName,
     phone,
-    role: input.role,
+    role: resolvedRole,
     houseId: resolvedHouseId,
     carCount,
     qrCode,
@@ -1481,7 +1468,7 @@ export function inviteUser(
   };
 
   nextDb = addAuditEntry(nextDb, actorName, 'Registró e invitó a un usuario', {
-    afterSummary: `clave: ${residentKey} · role: ${invitation.role} · email: ${invitation.email}${phone ? ` · tel: ${phone}` : ''} · autos: ${carCount} · qrAutos: ${vehicleQrCodes.map((v) => v.code).join(', ') || 'ninguno'} · houseId: ${invitation.houseId ?? 'null'}`,
+    afterSummary: `clave: ${residentKey} · email: ${invitation.email}${phone ? ` · tel: ${phone}` : ''} · autos: ${carCount} · qrAutos: ${vehicleQrCodes.map((v) => v.code).join(', ') || 'ninguno'} · houseId: ${invitation.houseId ?? 'null'}`,
     nowIso,
   });
 
@@ -1649,8 +1636,8 @@ export function updateUserAccess(
   };
 
   nextDb = addAuditEntry(nextDb, actorName, 'Actualizó los datos de un residente', {
-    beforeSummary: `clave: ${existing.residentKey} · nombre: ${existing.name} · email: ${existing.email} · role: ${existing.role} · active: ${existing.active} · autos: ${existing.carCount}`,
-    afterSummary: `clave: ${updated.residentKey} · nombre: ${updated.name} · email: ${updated.email} · role: ${updated.role} · active: ${updated.active} · autos: ${updated.carCount}`,
+    beforeSummary: `clave: ${existing.residentKey} · nombre: ${existing.name} · email: ${existing.email} · active: ${existing.active} · autos: ${existing.carCount}`,
+    afterSummary: `clave: ${updated.residentKey} · nombre: ${updated.name} · email: ${updated.email} · active: ${updated.active} · autos: ${updated.carCount}`,
     nowIso,
   });
 

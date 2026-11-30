@@ -22,8 +22,6 @@ export type AppRoute =
 
 export interface VehicleDetailsInput {
   plate?: string;
-  color?: string;
-  model?: string;
 }
 
 export interface VehicleQrCode {
@@ -31,8 +29,6 @@ export interface VehicleQrCode {
   label: string;
   code: string;
   plate?: string;
-  color?: string;
-  model?: string;
 }
 
 export interface House {
@@ -167,8 +163,6 @@ export interface VisitPass {
   visitorName: string;
   phone?: string;
   plate?: string;
-  vehicleModel?: string;
-  vehicleColor?: string;
   companions: number;
   accessType: VisitAccessType;
   validFrom: string;
@@ -197,13 +191,10 @@ export interface ScannedResidentData {
   name: string;
   email: string;
   phone?: string;
-  role: UserRole;
   houseLabel: string;
   active: boolean;
   vehicleLabel: string;
   plate?: string;
-  model?: string;
-  color?: string;
   qrValue: string;
 }
 
@@ -221,7 +212,6 @@ export interface SupabaseViviendaRow {
   numero_exterior: string;
   numero_interior: string | null;
   telefono: string | null;
-  tipo_residente: string;
   al_corriente: boolean;
   created_at: string;
 }
@@ -231,9 +221,6 @@ export interface SupabaseVehiculoRow {
   vivienda_id: string;
   placas: string;
   created_at: string;
-  marca: string | null;
-  modelo: string | null;
-  color: string | null;
 }
 
 export interface SupabaseMarbeteRow {

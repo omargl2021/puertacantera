@@ -29,8 +29,8 @@ export function PrivacyView({ onBack }: PrivacyViewProps) {
             de pago de cuotas.
           </li>
           <li>
-            De visitantes: nombre del responsable, teléfono (opcional), placa, modelo y color del
-            vehículo y número de acompañantes.
+            De visitantes: nombre del responsable, teléfono (opcional), placa del vehículo y
+            número de acompañantes.
           </li>
           <li>Reportes: descripción, ubicación y fotos que el vecino decide subir.</li>
         </ul>

@@ -359,7 +359,11 @@ export default function App() {
     commitDbChange(res.db);
     if (res.user) {
       void syncSupabaseUser(authToken, res.db, res.user).then((syncRes) => {
-        if (syncRes.ok) void fetchSupabaseStatus(authToken).then(setSupabaseStatus);
+        if (syncRes.ok) {
+          void fetchSupabaseStatus(authToken).then(setSupabaseStatus);
+        } else if (supabaseStatus?.configured && syncRes.error) {
+          showToast(`No se guardó en Supabase: ${syncRes.error}`);
+        }
       });
     }
     const cars = res.user?.carCount ?? 0;
@@ -385,7 +389,11 @@ export default function App() {
     const updatedUser = res.db.users.find((u) => u.id === userId);
     if (updatedUser) {
       void syncSupabaseUser(authToken, res.db, updatedUser).then((syncRes) => {
-        if (syncRes.ok) void fetchSupabaseStatus(authToken).then(setSupabaseStatus);
+        if (syncRes.ok) {
+          void fetchSupabaseStatus(authToken).then(setSupabaseStatus);
+        } else if (supabaseStatus?.configured && syncRes.error) {
+          showToast(`No se actualizó en Supabase: ${syncRes.error}`);
+        }
       });
     }
     showToast('Datos del residente actualizados.');
@@ -411,7 +419,11 @@ export default function App() {
     if (res.added.length > 0) {
       commitDbChange(res.db);
       void syncAllToSupabase(authToken, res.db).then((syncRes) => {
-        if (syncRes.ok) void fetchSupabaseStatus(authToken).then(setSupabaseStatus);
+        if (syncRes.ok) {
+          void fetchSupabaseStatus(authToken).then(setSupabaseStatus);
+        } else if (supabaseStatus?.configured && syncRes.error) {
+          showToast(`No se sincronizó con Supabase: ${syncRes.error}`);
+        }
       });
       showToast(
         res.skipped.length > 0
@@ -436,7 +448,11 @@ export default function App() {
     commitDbChange(res.db);
     if (targetUser) {
       void deleteSupabaseUser(authToken, targetUser).then((delRes) => {
-        if (delRes.ok) void fetchSupabaseStatus(authToken).then(setSupabaseStatus);
+        if (delRes.ok) {
+          void fetchSupabaseStatus(authToken).then(setSupabaseStatus);
+        } else if (supabaseStatus?.configured && delRes.error) {
+          showToast(`No se eliminó en Supabase: ${delRes.error}`);
+        }
       });
     }
     showToast('Residente eliminado del padrón.');

@@ -3,7 +3,7 @@ import type { PortalDatabase } from '../types/portal';
 export const OFFICIAL_LOGO_URL =
   '/assets/aistudio/Gemini_Generated_Image_ipguhipguhipguhi_5afe4319.jpg';
 
-export const ENTRY_PASS_TEMPLATE_URL = '/assets/aistudio/acceso_15ac1a26.png';
+export const ENTRY_PASS_TEMPLATE_URL = '/assets/aistudio/qr_f5b52fbd.png';
 
 export const SEED_DATABASE: PortalDatabase = {
   houses: [
@@ -48,16 +48,12 @@ export const SEED_DATABASE: PortalDatabase = {
           label: 'Auto 1',
           code: 'PC-A1-389001',
           plate: 'GTO-412-A',
-          color: 'Gris',
-          model: 'Mazda CX-5 2023',
         },
         {
           index: 2,
           label: 'Auto 2',
           code: 'PC-A2-389002',
           plate: 'GTO-891-B',
-          color: 'Blanco',
-          model: 'Honda Civic 2022',
         },
       ],
     },
@@ -129,7 +125,7 @@ export const SEED_DATABASE: PortalDatabase = {
       actorName: 'Daniel Cruz',
       action: 'Invitó a un usuario',
       timestampLabel: '19 nov 2026, 20:14',
-      afterSummary: 'role: admin · email: admin@puertacantera.com · houseId: null',
+      afterSummary: 'email: admin@puertacantera.com · houseId: null',
     },
     {
       id: '8',
@@ -179,8 +175,8 @@ export const SEED_DATABASE: PortalDatabase = {
       actorName: 'Daniel Cruz',
       action: 'Cambió el acceso de un usuario',
       timestampLabel: '9 nov 2026, 13:08',
-      beforeSummary: 'role: admin · active: true · houseId: null',
-      afterSummary: 'role: admin · active: true · houseId: 2c1c8762-4128-41eb-9df8-1cf5c4d31506',
+      beforeSummary: 'active: true · houseId: null',
+      afterSummary: 'active: true · houseId: 2c1c8762-4128-41eb-9df8-1cf5c4d31506',
     },
     {
       id: '1',

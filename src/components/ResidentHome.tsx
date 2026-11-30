@@ -28,7 +28,6 @@ import {
   isAdminUser,
   isPrimaryAdminUser,
   RESIDENTIAL_STREETS,
-  ROLE_LABELS,
   type ExcelImportBatchResult,
   type InviteUserInput,
   type ParsedExcelResidentRow,
@@ -57,7 +56,7 @@ function resizeVehicleDrafts(
   count: number,
 ): VehicleDetailsInput[] {
   const safe = Math.max(0, Math.min(10, Math.floor(Number.isFinite(count) ? count : 0)));
-  return Array.from({ length: safe }, (_, idx) => prev[idx] ?? { plate: '', color: '', model: '' });
+  return Array.from({ length: safe }, (_, idx) => prev[idx] ?? { plate: '' });
 }
 
 export function ResidentHome({
@@ -104,13 +103,10 @@ export function ResidentHome({
       candidate.name,
       candidate.email,
       candidate.phone ?? '',
-      ROLE_LABELS[candidate.role],
       candidateHouse ? formatHouseLabel(candidateHouse) : '',
       ...candidate.vehicleQrCodes.flatMap((v) => [
         v.code,
         v.plate ?? '',
-        v.model ?? '',
-        v.color ?? '',
       ]),
     ]
       .join(' ')
@@ -704,8 +700,7 @@ export function ResidentHome({
                             </span>
                           )}
                           <span className="text-xs font-medium text-ink-soft">
-                            {rHouse ? formatHouseLabel(rHouse) : 'Sin casa asignada'} ·{' '}
-                            {ROLE_LABELS[resident.role]}
+                            {rHouse ? formatHouseLabel(rHouse) : 'Sin casa asignada'}
                           </span>
                         </div>
 

@@ -153,13 +153,22 @@
     grid-template-columns: 9cm !important;
   }
 
-  body[data-print-mode="corbatin-batch"] .corbatin-print-page[data-per-page="4"] {
-    grid-template-columns: 9cm 9cm !important;
+  body[data-print-mode="corbatin-batch"] .corbatin-print-page[data-per-page="1"] .corbatin-print-card {
+    width: 9cm !important;
+    height: 15.2cm !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
-  body[data-print-mode="corbatin-batch"] .corbatin-print-card {
-    width: 9cm !important;
-    height: 19cm !important;
+  body[data-print-mode="corbatin-batch"] .corbatin-print-page[data-per-page="4"] {
+    grid-template-columns: 7.8cm 7.8cm !important;
+  }
+
+  body[data-print-mode="corbatin-batch"] .corbatin-print-page[data-per-page="4"] .corbatin-print-card {
+    width: 7.8cm !important;
+    height: 13.2cm !important;
     box-shadow: none !important;
     border-radius: 0 !important;
     -webkit-print-color-adjust: exact;
@@ -179,7 +188,7 @@
     inset: 0 !important;
     margin: auto !important;
     width: 9cm !important;
-    height: 19cm !important;
+    height: 15.2cm !important;
     box-shadow: none !important;
     border: none !important;
     border-radius: 0 !important;

@@ -1,10 +1,12 @@
-import { useMemo } from 'react';
+import { useId, useMemo } from 'react';
 import { buildQrMatrix } from '../utils/portalLogic';
 
 interface QrCodeSvgProps {
   code: string;
   size?: number;
   fillContainer?: boolean;
+  tone?: 'ink' | 'bronze';
+  background?: string;
   className?: string;
 }
 
@@ -12,12 +14,17 @@ export function QrCodeSvg({
   code,
   size = 148,
   fillContainer = false,
+  tone = 'ink',
+  background = '#FFFFFF',
   className,
 }: QrCodeSvgProps) {
   const matrix = useMemo(() => buildQrMatrix(code), [code]);
+  const rawId = useId();
+  const gradientId = `qr-bronze-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const cells = matrix.length;
   const padding = 2;
   const viewSize = cells + padding * 2;
+  const moduleFill = tone === 'bronze' ? `url(#${gradientId})` : '#171411';
 
   return (
     <svg
@@ -34,7 +41,18 @@ export function QrCodeSvg({
           : 'shrink-0 rounded-xl border border-line bg-white p-1')
       }
     >
-      <rect x="0" y="0" width={viewSize} height={viewSize} fill="#FFFFFF" />
+      {tone === 'bronze' && (
+        <defs>
+          <linearGradient id={gradientId} x1={0} y1={0} x2={viewSize} y2={viewSize} gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#9B6E33" />
+            <stop offset="28%" stopColor="#6D4619" />
+            <stop offset="52%" stopColor="#8E6128" />
+            <stop offset="78%" stopColor="#52310E" />
+            <stop offset="100%" stopColor="#3B2108" />
+          </linearGradient>
+        </defs>
+      )}
+      <rect x="0" y="0" width={viewSize} height={viewSize} fill={background} />
       {matrix.map((row, r) =>
         row.map((filled, c) =>
           filled ? (
@@ -44,7 +62,7 @@ export function QrCodeSvg({
               y={r + padding}
               width="1"
               height="1"
-              fill="#171411"
+              fill={moduleFill}
             />
           ) : null,
         ),

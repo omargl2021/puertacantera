@@ -308,7 +308,7 @@ test('validateReceiptImageFile enforces image formats and 5 MB size limit', () =
   );
 });
 
-test('inviteUser stores phone and per-car plate/color/model and rejects incomplete vehicle details', () => {
+test('inviteUser stores phone and per-car plate and rejects incomplete vehicle plate', () => {
   const incomplete = inviteUser(
     SEED_DATABASE,
     {
@@ -320,10 +320,7 @@ test('inviteUser stores phone and per-car plate/color/model and rejects incomple
       street: 'Av. Cantera',
       exteriorNumber: '205',
       carCount: 2,
-      vehicles: [
-        { plate: 'qro-123-a', color: 'Blanco', model: 'Mazda 3 2024' },
-        { plate: 'qro-456-b', color: '', model: 'Honda CR-V' },
-      ],
+      vehicles: [{ plate: 'qro-123-a' }, { plate: '' }],
     },
     'Admin',
   );
@@ -340,10 +337,7 @@ test('inviteUser stores phone and per-car plate/color/model and rejects incomple
       street: 'Av. Cantera',
       exteriorNumber: '205',
       carCount: 2,
-      vehicles: [
-        { plate: 'qro-123-a', color: 'Blanco', model: 'Mazda 3 2024' },
-        { plate: 'qro-456-b', color: 'Gris Oxford', model: 'Honda CR-V 2023' },
-      ],
+      vehicles: [{ plate: 'qro-123-a' }, { plate: 'qro-456-b' }],
     },
     'Admin',
   );
@@ -352,11 +346,7 @@ test('inviteUser stores phone and per-car plate/color/model and rejects incomple
   assert.equal(valid.user?.phone, '442 555 1234');
   assert.equal(valid.user?.vehicleQrCodes.length, 2);
   assert.equal(valid.user?.vehicleQrCodes[0].plate, 'QRO-123-A');
-  assert.equal(valid.user?.vehicleQrCodes[0].color, 'Blanco');
-  assert.equal(valid.user?.vehicleQrCodes[0].model, 'Mazda 3 2024');
   assert.equal(valid.user?.vehicleQrCodes[1].plate, 'QRO-456-B');
-  assert.equal(valid.user?.vehicleQrCodes[1].color, 'Gris Oxford');
-  assert.equal(valid.user?.vehicleQrCodes[1].model, 'Honda CR-V 2023');
 });
 
 test('role limits enforce maximum 1 treasurer and maximum 5 mesa directiva (admin)', () => {
@@ -464,8 +454,8 @@ test('inviteUser enforces unique house addresses, names, emails, vehicle plates 
       interiorNumber: '4B',
       carCount: 2,
       vehicles: [
-        { plate: 'QRO-777-A', color: 'Blanco', model: 'VW Jetta' },
-        { plate: 'qro 777 a', color: 'Negro', model: 'Nissan Versa' },
+        { plate: 'QRO-777-A' },
+        { plate: 'qro 777 a' },
       ],
     },
     'Admin',
@@ -483,7 +473,7 @@ test('inviteUser enforces unique house addresses, names, emails, vehicle plates 
       exteriorNumber: '120',
       interiorNumber: '4B',
       carCount: 1,
-      vehicles: [{ plate: 'QRO-777-A', color: 'Blanco', model: 'VW Jetta 2024' }],
+      vehicles: [{ plate: 'QRO-777-A' }],
     },
     'Admin',
   );
@@ -569,7 +559,7 @@ test('inviteUser enforces unique house addresses, names, emails, vehicle plates 
       street: 'Calle Violeta',
       exteriorNumber: '16',
       carCount: 1,
-      vehicles: [{ plate: 'qro-777-a', color: 'Rojo', model: 'Seat Ibiza' }],
+      vehicles: [{ plate: 'qro-777-a' }],
     },
     'Admin',
   );
@@ -586,7 +576,7 @@ test('inviteUser enforces unique house addresses, names, emails, vehicle plates 
       street: 'Calle Violeta',
       exteriorNumber: '16',
       carCount: 1,
-      vehicles: [{ plate: 'QRO-888-B', color: 'Rojo', model: 'Seat Ibiza 2023' }],
+      vehicles: [{ plate: 'QRO-888-B' }],
     },
     'Admin',
   );
@@ -657,8 +647,8 @@ test('QR scan URL round-trips resident details and getAllCorbatines / chunkCorba
       exteriorNumber: '55',
       carCount: 2,
       vehicles: [
-        { plate: 'QRO-101-X', color: 'Blanco', model: 'BMW X1' },
-        { plate: 'QRO-102-Y', color: 'Negro', model: 'Audi A3' },
+        { plate: 'QRO-101-X' },
+        { plate: 'QRO-102-Y' },
       ],
     },
     'Admin',
@@ -727,7 +717,7 @@ test('ADMON admin RBAC, resident full update (email + address), and deleteReside
       street: 'Calle Flor de Loto',
       exteriorNumber: '77',
       carCount: 1,
-      vehicles: [{ plate: 'QRO-999-Z', color: 'Azul', model: 'Kia Rio' }],
+      vehicles: [{ plate: 'QRO-999-Z' }],
     },
     'ADMON',
   );

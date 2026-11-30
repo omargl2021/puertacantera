@@ -66,7 +66,7 @@ export function EntryPassModal({
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '');
       link.href = dataUrl;
-      link.download = `corbatin-9x19cm-${slug}.png`;
+      link.download = `corbatin-9x15cm-${slug}.png`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -162,9 +162,9 @@ export function EntryPassModal({
             </div>
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-[210px_1fr] md:items-start">
-              {/* New Gold-Trimmed Marble Corbatín Preview (9 cm x 19 cm proportions) */}
+              {/* Ivory & Bronze-Gold Corbatín Preview (9 cm x 15.2 cm proportions) */}
               <div className="flex flex-col items-center gap-2">
-                <div className="entry-pass-print-target w-full max-w-[205px] overflow-hidden rounded-[12px] border border-line bg-[#DFD8D4] shadow-md">
+                <div className="entry-pass-print-target w-full max-w-[210px] overflow-hidden rounded-[16px] shadow-[0_12px_28px_rgba(23,20,17,0.14)]">
                   <CorbatinCard
                     user={user}
                     vehicle={activeOption.vehicle}
@@ -175,7 +175,7 @@ export function EntryPassModal({
                   />
                 </div>
                 <span className="font-mono text-xs font-medium text-stone">
-                  Medida real: {CORBATIN_WIDTH_CM}.0 cm × {CORBATIN_HEIGHT_CM}.0 cm
+                  Medida real: {CORBATIN_WIDTH_CM} cm × {CORBATIN_HEIGHT_CM} cm
                 </span>
               </div>
 
@@ -260,7 +260,7 @@ export function EntryPassModal({
                     <Download className="size-4" />
                     {downloading
                       ? 'Generando PNG...'
-                      : `Descargar PNG 9 × 19 cm (${activeOption.label})`}
+                      : `Descargar PNG ${CORBATIN_WIDTH_CM} × ${CORBATIN_HEIGHT_CM} cm (${activeOption.label})`}
                   </button>
 
                   <button

@@ -283,7 +283,6 @@ async function startServer() {
         numero_exterior: sanitizeText(vivienda.numero_exterior, 40) || 'S/N',
         numero_interior: sanitizeText(vivienda.numero_interior, 40),
         telefono: sanitizeText(vivienda.telefono, 40),
-        tipo_residente: sanitizeText(vivienda.tipo_residente, 60) || 'Residente',
         al_corriente: Boolean(vivienda.al_corriente ?? true),
       };
 
@@ -319,9 +318,6 @@ async function startServer() {
             id: v.id as string,
             vivienda_id: cleanVivienda.id,
             placas: sanitizeText(v.placas, 30)!.toUpperCase(),
-            marca: sanitizeText(v.marca, 60),
-            modelo: sanitizeText(v.modelo, 80),
-            color: sanitizeText(v.color, 50),
           }));
 
         if (cleanVehiculos.length > 0) {
@@ -435,7 +431,6 @@ async function startServer() {
           numero_exterior: sanitizeText(v.numero_exterior, 40) || 'S/N',
           numero_interior: sanitizeText(v.numero_interior, 40),
           telefono: sanitizeText(v.telefono, 40),
-          tipo_residente: sanitizeText(v.tipo_residente, 60) || 'Residente',
           al_corriente: Boolean(v.al_corriente ?? true),
         }));
 
@@ -458,9 +453,6 @@ async function startServer() {
           id: v.id as string,
           vivienda_id: v.vivienda_id as string,
           placas: sanitizeText(v.placas, 30)!.toUpperCase(),
-          marca: sanitizeText(v.marca, 60),
-          modelo: sanitizeText(v.modelo, 80),
-          color: sanitizeText(v.color, 50),
         }));
 
       if (cleanVehiculos.length > 0) {

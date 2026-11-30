@@ -1,11 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { Car, X } from 'lucide-react';
-import type { House, PortalDatabase, PortalUser, UserRole, VehicleDetailsInput } from '../types/portal';
+import type { House, PortalDatabase, PortalUser, VehicleDetailsInput } from '../types/portal';
 import {
-  getRoleUsage,
   isPrimaryAdminUser,
   RESIDENTIAL_STREETS,
-  ROLE_LIMITS,
   type UpdateUserPatch,
 } from '../utils/portalLogic';
 
@@ -22,11 +20,10 @@ function resizeVehicleDrafts(
   count: number,
 ): VehicleDetailsInput[] {
   const safe = Math.max(0, Math.min(10, Math.floor(Number.isFinite(count) ? count : 0)));
-  return Array.from({ length: safe }, (_, idx) => prev[idx] ?? { plate: '', color: '', model: '' });
+  return Array.from({ length: safe }, (_, idx) => prev[idx] ?? { plate: '' });
 }
 
 export function EditResidentModal({
-  db,
   user,
   house,
   onClose,
@@ -36,7 +33,6 @@ export function EditResidentModal({
   const [name, setName] = useState(user.name);
   const [email, setEmail] = useState(user.email);
   const [phone, setPhone] = useState(user.phone ?? '');
-  const [role, setRole] = useState<UserRole>(user.role);
   const [street, setStreet] = useState(house?.street ?? '');
   const [extNumber, setExtNumber] = useState(house?.number ?? '');
   const [intNumber, setIntNumber] = useState(house?.interiorNumber ?? '');
@@ -45,18 +41,12 @@ export function EditResidentModal({
     resizeVehicleDrafts(
       user.vehicleQrCodes.map((v) => ({
         plate: v.plate ?? '',
-        color: v.color ?? '',
-        model: v.model ?? '',
       })),
       user.carCount,
     ),
   );
   const [active, setActive] = useState(user.active);
   const [error, setError] = useState<string | null>(null);
-
-  const otherUsage = getRoleUsage(db, user.id);
-  const treasurerFull = active && otherUsage.treasurer >= ROLE_LIMITS.treasurer;
-  const adminFull = active && otherUsage.admin >= ROLE_LIMITS.admin;
 
   const streetOptions: string[] =
     street && !RESIDENTIAL_STREETS.includes(street as (typeof RESIDENTIAL_STREETS)[number])
@@ -81,19 +71,12 @@ export function EditResidentModal({
     e.preventDefault();
     const parsedCars = Math.max(0, Math.min(10, Number(carCount) || 0));
     const resized = resizeVehicleDrafts(vehicles, parsedCars);
-    const hasAnyVehicleDetail = resized.some(
-      (v) => Boolean(v.plate?.trim() || v.color?.trim() || v.model?.trim()),
-    );
-    const normalizedVehicles = resized.map((v) =>
-      v.color?.trim() || v.model?.trim()
-        ? { plate: v.plate ?? '', color: v.color ?? '', model: v.model ?? '' }
-        : { plate: v.plate ?? '' },
-    );
+    const hasAnyVehicleDetail = resized.some((v) => Boolean(v.plate?.trim()));
+    const normalizedVehicles = resized.map((v) => ({ plate: v.plate ?? '' }));
     const err = onSave({
       name,
       email,
       phone,
-      role: primaryAdmin ? 'admin' : role,
       street,
       exteriorNumber: extNumber,
       interiorNumber: intNumber,
@@ -128,7 +111,7 @@ export function EditResidentModal({
               </span>
             </div>
             <p className="mt-0.5 text-xs text-stone">
-              Actualiza datos personales, domicilio, rol y automóviles registrados.
+              Actualiza datos personales, domicilio y automóviles registrados.
             </p>
           </div>
           <button
@@ -263,34 +246,6 @@ export function EditResidentModal({
             </div>
           )}
 
-          {!primaryAdmin && (
-            <div className="flex flex-col gap-1">
-              <label htmlFor="edit-res-role" className="text-sm font-semibold text-ink">
-                Rol
-              </label>
-              <select
-                id="edit-res-role"
-                value={role}
-                onChange={(e) => {
-                  setRole(e.target.value as UserRole);
-                  if (error) setError(null);
-                }}
-                className="h-11 rounded-xl border border-input bg-white px-3 text-sm font-medium outline-none focus-visible:border-cantera"
-              >
-                <option value="resident">Vecino</option>
-                <option value="treasurer" disabled={treasurerFull}>
-                  Tesorería ({otherUsage.treasurer}/{ROLE_LIMITS.treasurer}
-                  {treasurerFull ? ' · Lleno' : ''})
-                </option>
-                <option value="admin" disabled={adminFull}>
-                  Mesa directiva ({otherUsage.admin}/{ROLE_LIMITS.admin}
-                  {adminFull ? ' · Lleno' : ''})
-                </option>
-                <option value="guard">Caseta</option>
-              </select>
-            </div>
-          )}
-
           {vehicles.length > 0 && (
             <div className="flex flex-col gap-2">
               <span className="text-sm font-semibold text-ink">
@@ -307,31 +262,15 @@ export function EditResidentModal({
                     <Car className="size-3.5" />
                     Automóvil {idx + 1}
                   </span>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <input
-                      aria-label={`Placa automóvil ${idx + 1}`}
-                      value={v.plate ?? ''}
-                      onChange={(e) =>
-                        handleVehicleChange(idx, 'plate', e.target.value.toUpperCase())
-                      }
-                      placeholder="Placa"
-                      className="h-9 rounded-lg border border-input bg-white px-2.5 font-mono text-sm uppercase outline-none focus-visible:border-cantera"
-                    />
-                    <input
-                      aria-label={`Color automóvil ${idx + 1}`}
-                      value={v.color ?? ''}
-                      onChange={(e) => handleVehicleChange(idx, 'color', e.target.value)}
-                      placeholder="Color"
-                      className="h-9 rounded-lg border border-input bg-white px-2.5 text-sm outline-none focus-visible:border-cantera"
-                    />
-                    <input
-                      aria-label={`Modelo automóvil ${idx + 1}`}
-                      value={v.model ?? ''}
-                      onChange={(e) => handleVehicleChange(idx, 'model', e.target.value)}
-                      placeholder="Modelo"
-                      className="h-9 rounded-lg border border-input bg-white px-2.5 text-sm outline-none focus-visible:border-cantera"
-                    />
-                  </div>
+                  <input
+                    aria-label={`Placa automóvil ${idx + 1}`}
+                    value={v.plate ?? ''}
+                    onChange={(e) =>
+                      handleVehicleChange(idx, 'plate', e.target.value.toUpperCase())
+                    }
+                    placeholder="Placa"
+                    className="h-9 w-full rounded-lg border border-input bg-white px-2.5 font-mono text-sm uppercase outline-none focus-visible:border-cantera"
+                  />
                 </div>
               ))}
             </div>

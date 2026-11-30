@@ -197,6 +197,28 @@ export async function syncSupabaseUser(
       .upsert(bundle.vivienda, { onConflict: 'id' });
     if (vivErr) return { ok: false, error: vivErr.message };
 
+    const incomingVehIds = new Set(bundle.vehiculos.map((v) => v.id));
+    const { data: existingVehs } = await client
+      .from('vehiculos')
+      .select('id')
+      .eq('vivienda_id', bundle.vivienda.id);
+    const staleVehIds = (existingVehs ?? [])
+      .map((v: { id: string }) => v.id)
+      .filter((id: string) => !incomingVehIds.has(id));
+
+    if (staleVehIds.length > 0) {
+      const { data: staleMarbs } = await client
+        .from('marbetes')
+        .select('id')
+        .in('vehiculo_id', staleVehIds);
+      const staleMarbIds = (staleMarbs ?? []).map((m: { id: string }) => m.id);
+      if (staleMarbIds.length > 0) {
+        await client.from('registros_acceso').delete().in('marbete_id', staleMarbIds);
+        await client.from('marbetes').delete().in('id', staleMarbIds);
+      }
+      await client.from('vehiculos').delete().in('id', staleVehIds);
+    }
+
     if (bundle.vehiculos.length > 0) {
       const { error: vehErr } = await client
         .from('vehiculos')
@@ -233,14 +255,33 @@ export async function deleteSupabaseUser(
   }
 
   const client = getBrowserSupabaseClient();
-  if (!client) return { ok: false };
+  if (!client) return { ok: false, error: 'Supabase no configurado.' };
 
   try {
+    const { data: vehs } = await client
+      .from('vehiculos')
+      .select('id')
+      .eq('vivienda_id', viviendaId);
+    const vehIds = (vehs ?? []).map((v: { id: string }) => v.id);
+
+    if (vehIds.length > 0) {
+      const { data: marbs } = await client
+        .from('marbetes')
+        .select('id')
+        .in('vehiculo_id', vehIds);
+      const marbIds = (marbs ?? []).map((m: { id: string }) => m.id);
+      if (marbIds.length > 0) {
+        await client.from('registros_acceso').delete().in('marbete_id', marbIds);
+        await client.from('marbetes').delete().in('id', marbIds);
+      }
+      await client.from('vehiculos').delete().in('id', vehIds);
+    }
+
     const { error } = await client.from('viviendas').delete().eq('id', viviendaId);
     if (error) return { ok: false, error: error.message };
     return { ok: true };
   } catch {
-    return { ok: false };
+    return { ok: false, error: 'Error al eliminar en Supabase.' };
   }
 }
 

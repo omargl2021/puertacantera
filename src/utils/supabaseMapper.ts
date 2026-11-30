@@ -6,7 +6,6 @@ import type {
   SupabaseSyncSnapshot,
   SupabaseVehiculoRow,
   SupabaseViviendaRow,
-  UserRole,
   VehicleQrCode,
 } from '../types/portal';
 import {
@@ -14,7 +13,6 @@ import {
   DEFAULT_NOW_ISO,
   isPrimaryAdminUser,
   normalizePortalDatabase,
-  ROLE_LABELS,
 } from './portalLogic';
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -61,24 +59,6 @@ export function computeMarbeteFolio(residentKey: string, vehicleIndex: number): 
   return base * 100 + safeIdx;
 }
 
-export function mapRoleToTipoResidente(role: UserRole): string {
-  return ROLE_LABELS[role] ?? 'Residente';
-}
-
-export function mapTipoResidenteToRole(tipo: string | null | undefined): UserRole {
-  const normalized = (tipo ?? '').trim().toLowerCase();
-  if (normalized === 'admin' || normalized.includes('mesa') || normalized.includes('admon')) {
-    return 'admin';
-  }
-  if (normalized === 'treasurer' || normalized.includes('tesorer')) {
-    return 'treasurer';
-  }
-  if (normalized === 'guard' || normalized.includes('caseta') || normalized.includes('guardia')) {
-    return 'guard';
-  }
-  return 'resident';
-}
-
 export interface SupabaseResidentBundle {
   vivienda: SupabaseViviendaRow;
   vehiculos: SupabaseVehiculoRow[];
@@ -108,7 +88,6 @@ export function buildSupabaseBundleForUser(
     numero_exterior: house?.number || 'S/N',
     numero_interior: house?.interiorNumber || null,
     telefono: user.phone || null,
-    tipo_residente: mapRoleToTipoResidente(user.role),
     al_corriente: alCorriente,
     created_at: createdAt,
   };
@@ -128,9 +107,6 @@ export function buildSupabaseBundleForUser(
       vivienda_id: viviendaId,
       placas,
       created_at: createdAt,
-      marca: null,
-      modelo: vehicle.model || null,
-      color: vehicle.color || null,
     });
 
     marbetes.push({
@@ -266,8 +242,6 @@ export function mergeSupabaseSnapshotIntoDb(
         label: meta.vehicleLabel || `Auto ${idx + 1}`,
         code,
         plate: veh.placas,
-        model: [veh.marca, veh.modelo].filter(Boolean).join(' ') || undefined,
-        color: veh.color || undefined,
       };
     });
 
@@ -281,7 +255,7 @@ export function mergeSupabaseSnapshotIntoDb(
       residentKey,
       name: viv.residente_titular,
       email: existingUser?.email ?? `${residentKey.toLowerCase()}@puertacantera.com`,
-      role: mapTipoResidenteToRole(viv.tipo_residente),
+      role: existingUser?.role ?? 'resident',
       houseId,
       active: isActive,
       phone: viv.telefono ?? undefined,

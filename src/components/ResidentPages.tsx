@@ -534,8 +534,6 @@ export function ResidentVisits({
   const [visitorName, setVisitorName] = useState('');
   const [phone, setPhone] = useState('');
   const [plate, setPlate] = useState('');
-  const [vehicleModel, setVehicleModel] = useState('');
-  const [vehicleColor, setVehicleColor] = useState('');
   const [companions, setCompanions] = useState(0);
   const [accessType, setAccessType] = useState<VisitAccessType>('single');
   const [validFrom, setValidFrom] = useState(DEFAULT_TODAY_ISO);
@@ -559,8 +557,6 @@ export function ResidentVisits({
       visitorName,
       phone,
       plate,
-      vehicleModel,
-      vehicleColor,
       companions,
       accessType,
       validFrom,
@@ -574,8 +570,6 @@ export function ResidentVisits({
     setVisitorName('');
     setPhone('');
     setPlate('');
-    setVehicleModel('');
-    setVehicleColor('');
     setCompanions(0);
   };
 
@@ -686,33 +680,6 @@ export function ResidentVisits({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="v-model" className="text-sm font-semibold text-ink">
-                Vehículo <span className="font-normal text-stone">(opc.)</span>
-              </label>
-              <input
-                id="v-model"
-                value={vehicleModel}
-                onChange={(e) => setVehicleModel(e.target.value)}
-                placeholder="Mazda CX-5"
-                className="h-12 w-full rounded-[10px] border border-input bg-white px-3 text-base font-medium outline-none placeholder:text-stone/60 focus-visible:border-cantera"
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="v-color" className="text-sm font-semibold text-ink">
-                Color <span className="font-normal text-stone">(opc.)</span>
-              </label>
-              <input
-                id="v-color"
-                value={vehicleColor}
-                onChange={(e) => setVehicleColor(e.target.value)}
-                placeholder="Gris"
-                className="h-12 w-full rounded-[10px] border border-input bg-white px-3 text-base font-medium outline-none placeholder:text-stone/60 focus-visible:border-cantera"
-              />
-            </div>
-          </div>
-
           {error && (
             <p role="alert" className="rounded-xl bg-bad-bg px-3.5 py-2 text-sm font-medium text-bad">
               {error}
@@ -748,10 +715,8 @@ export function ResidentVisits({
                       {formatShortDateEs(pass.validFrom, false)} al{' '}
                       {formatShortDateEs(pass.validUntil, false)}
                     </p>
-                    {(pass.plate || pass.vehicleModel) && (
-                      <p className="mt-0.5 text-xs text-stone">
-                        {[pass.vehicleModel, pass.vehicleColor, pass.plate].filter(Boolean).join(' · ')}
-                      </p>
+                    {pass.plate && (
+                      <p className="mt-0.5 font-mono text-xs text-stone">{pass.plate}</p>
                     )}
                   </div>
                   <span

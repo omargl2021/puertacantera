@@ -10,7 +10,6 @@ create table if not exists public.viviendas (
   numero_exterior text not null,
   numero_interior text,
   telefono text,
-  tipo_residente text not null default 'Residente',
   al_corriente boolean not null default true,
   created_at timestamptz not null default now()
 );
@@ -19,10 +18,7 @@ create table if not exists public.vehiculos (
   id uuid primary key default gen_random_uuid(),
   vivienda_id uuid not null references public.viviendas(id) on delete cascade,
   placas text not null unique,
-  created_at timestamptz not null default now(),
-  marca text,
-  modelo text,
-  color text
+  created_at timestamptz not null default now()
 );
 
 create table if not exists public.marbetes (
@@ -44,6 +40,13 @@ create table if not exists public.registros_acceso (
   guardia_id uuid references auth.users(id) on delete set null,
   observaciones text
 );
+
+-- Eliminar columnas que ya no se utilizan en tablas existentes
+alter table public.viviendas drop column if exists tipo_residente;
+alter table public.vehiculos
+  drop column if exists marca,
+  drop column if exists modelo,
+  drop column if exists color;
 
 create index if not exists idx_vehiculos_vivienda_id on public.vehiculos(vivienda_id);
 create index if not exists idx_marbetes_vehiculo_id on public.marbetes(vehiculo_id);
