@@ -29,6 +29,7 @@ import { ResidentShell } from './components/ResidentShell';
 import { SEED_DATABASE } from './data/seedData';
 import {
   deleteSupabaseUser,
+  fetchPublicQrVerification,
   fetchSupabaseRecords,
   fetchSupabaseStatus,
   recordSupabaseAcceso,
@@ -167,9 +168,39 @@ export default function App() {
   }, [db]);
 
   useEffect(() => {
-    document.title = ROUTE_TITLES[route] ?? 'Puerta Cantera';
+    if (!currentUserId && scannedResident) {
+      document.title = `Pase QR · ${scannedResident.name} · Puerta Cantera`;
+    } else {
+      document.title = ROUTE_TITLES[route] ?? 'Puerta Cantera';
+    }
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-  }, [route]);
+  }, [route, currentUserId, scannedResident]);
+
+  // Refresh public QR verification card with live read-only Supabase status when opened without login
+  const scannedCodeForLookup = !currentUserId ? scannedResident?.code ?? null : null;
+  useEffect(() => {
+    if (!scannedCodeForLookup) return;
+    let cancelled = false;
+    void fetchPublicQrVerification(scannedCodeForLookup).then((live) => {
+      if (cancelled || !live) return;
+      setScannedResident((prev) => {
+        if (!prev || prev.code !== scannedCodeForLookup) return prev;
+        return {
+          ...prev,
+          residentKey: live.residentKey ?? prev.residentKey,
+          name: live.name ?? prev.name,
+          houseLabel: live.houseLabel ?? prev.houseLabel,
+          phone: live.phone ?? prev.phone,
+          active: typeof live.active === 'boolean' ? live.active : prev.active,
+          vehicleLabel: live.vehicleLabel ?? prev.vehicleLabel,
+          plate: live.plate ?? prev.plate,
+        };
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [scannedCodeForLookup]);
 
   const currentUser: PortalUser | null = currentUserId
     ? db.users.find((u) => u.id === currentUserId) ?? null
@@ -322,13 +353,21 @@ export default function App() {
     );
   }
 
+  // Public QR scan landing: show resident verification card directly with NO login or password prompt
+  if (!currentUser && scannedResident) {
+    return (
+      <ResidentQrScanModal
+        data={scannedResident}
+        standalone
+        onClose={handleCloseScannedResident}
+      />
+    );
+  }
+
   if (!currentUser || route === '/login') {
     return (
       <>
         <AuthView onLogin={handleLogin} onOpenPrivacy={() => navigate('/privacidad')} />
-        {scannedResident && (
-          <ResidentQrScanModal data={scannedResident} onClose={handleCloseScannedResident} />
-        )}
         {toast && <ToastBanner message={toast} />}
       </>
     );

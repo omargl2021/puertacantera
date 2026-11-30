@@ -162,6 +162,11 @@ export function buildVehicleQrPayload(
   return parts.join(' | ');
 }
 
+function sanitizeQrParam(value: string | null, maxLen: number): string {
+  if (!value) return '';
+  return value.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, maxLen);
+}
+
 export function buildVehicleScanUrl(
   user: Pick<PortalUser, 'residentKey' | 'name' | 'email' | 'phone' | 'active'>,
   vehicle: VehicleQrCode,
@@ -183,6 +188,7 @@ export function buildVehicleScanUrl(
   if (house) params.set('house', formatHouseLabel(house));
   params.set('car', vehicle.label);
   if (vehicle.plate) params.set('plate', vehicle.plate);
+  if (!user.active) params.set('active', '0');
   return `${resolvedOrigin.replace(/\/$/, '')}/?${params.toString()}`;
 }
 
@@ -213,9 +219,10 @@ export function parseResidentQrScanParams(
 ): ScannedResidentData | null {
   const query = search.startsWith('?') ? search.slice(1) : search;
   const params = new URLSearchParams(query);
-  const code = params.get('code')?.trim() || '';
-  const isScan = params.get('scan') === '1' || Boolean(params.get('qr')?.trim());
-  const lookupCode = code || params.get('qr')?.trim() || '';
+  const code = sanitizeQrParam(params.get('code'), 64);
+  const qrParam = sanitizeQrParam(params.get('qr'), 64);
+  const isScan = params.get('scan') === '1' || Boolean(qrParam);
+  const lookupCode = code || qrParam;
 
   if (!isScan && !lookupCode) return null;
 
@@ -237,21 +244,24 @@ export function parseResidentQrScanParams(
     }
   }
 
-  // Fallback to self-contained URL parameters (works when scanned from any external phone!)
-  const name = params.get('name')?.trim() || '';
+  // Fallback to self-contained URL parameters (works when scanned from any external phone without login!)
+  const name = sanitizeQrParam(params.get('name'), 120);
   if (!name && !lookupCode) return null;
+
+  const safeOrigin =
+    origin && /^https?:\/\//i.test(origin) ? origin.replace(/\/$/, '') : 'https://puertacantera.app';
 
   return {
     code: lookupCode || 'PC-QR',
-    residentKey: params.get('key')?.trim() || 'RES001',
+    residentKey: sanitizeQrParam(params.get('key'), 24) || 'RES001',
     name: name || 'Residente Puerta Cantera',
-    email: params.get('email')?.trim() || '—',
-    phone: params.get('phone')?.trim() || undefined,
-    houseLabel: params.get('house')?.trim() || 'Sin casa asignada',
-    active: true,
-    vehicleLabel: params.get('car')?.trim() || 'Auto 1',
-    plate: params.get('plate')?.trim() || undefined,
-    qrValue: `${(origin ?? 'https://puertacantera.app').replace(/\/$/, '')}/?${params.toString()}`,
+    email: sanitizeQrParam(params.get('email'), 120) || '—',
+    phone: sanitizeQrParam(params.get('phone'), 40) || undefined,
+    houseLabel: sanitizeQrParam(params.get('house'), 160) || 'Sin casa asignada',
+    active: params.get('active') !== '0',
+    vehicleLabel: sanitizeQrParam(params.get('car'), 40) || 'Auto 1',
+    plate: sanitizeQrParam(params.get('plate'), 32) || undefined,
+    qrValue: `${safeOrigin}/?${params.toString()}`,
   };
 }
 

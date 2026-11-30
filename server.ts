@@ -570,6 +570,82 @@ async function startServer() {
     }
   });
 
+  // Public read-only verification for a single scanned corbatín QR (scoped strictly to one codigo_qr UUID)
+  app.get('/api/public/qr-verify', async (req, res) => {
+    const codigoQr = typeof req.query.codigo_qr === 'string' ? req.query.codigo_qr.trim() : '';
+    if (!isValidUuid(codigoQr)) {
+      res.status(400).json({ ok: false, error: 'Código QR inválido.' });
+      return;
+    }
+
+    const { client, configured } = getSupabaseServerClient();
+    if (!configured || !client) {
+      res.json({ ok: true, found: false, configured: false });
+      return;
+    }
+
+    try {
+      const { data: marbete, error: marErr } = await client
+        .from('marbetes')
+        .select('folio, codigo_qr, vehiculo_id, estatus, notas')
+        .eq('codigo_qr', codigoQr)
+        .maybeSingle();
+
+      if (marErr || !marbete) {
+        res.json({ ok: true, found: false });
+        return;
+      }
+
+      const { data: vehiculo } = await client
+        .from('vehiculos')
+        .select('vivienda_id, placas')
+        .eq('id', marbete.vehiculo_id)
+        .maybeSingle();
+
+      const { data: vivienda } = vehiculo?.vivienda_id
+        ? await client
+            .from('viviendas')
+            .select('residente_titular, calle, numero_exterior, numero_interior, telefono, al_corriente')
+            .eq('id', vehiculo.vivienda_id)
+            .maybeSingle()
+        : { data: null };
+
+      const notasParts =
+        typeof marbete.notas === 'string'
+          ? marbete.notas.split('·').map((p: string) => p.trim())
+          : [];
+      const residentKey =
+        notasParts[0] && /^RES\d+$/i.test(notasParts[0]) ? notasParts[0].toUpperCase() : undefined;
+      const vehicleLabel = notasParts[1] || 'Auto 1';
+      const vehicleCode = notasParts[2] || undefined;
+
+      const houseLabel = vivienda
+        ? `${vivienda.calle || 'Sin calle'} #${vivienda.numero_exterior || 'S/N'}${
+            vivienda.numero_interior ? ` Int. ${vivienda.numero_interior}` : ''
+          }`
+        : undefined;
+
+      res.json({
+        ok: true,
+        found: true,
+        record: {
+          residentKey,
+          name: vivienda?.residente_titular || undefined,
+          houseLabel,
+          phone: vivienda?.telefono || undefined,
+          active:
+            String(marbete.estatus || 'activo').toLowerCase() === 'activo' &&
+            vivienda?.al_corriente !== false,
+          vehicleLabel,
+          plate: vehiculo?.placas || undefined,
+          code: vehicleCode,
+        },
+      });
+    } catch {
+      res.json({ ok: true, found: false });
+    }
+  });
+
   if (!isProd) {
     const vite = await createViteServer({
       server: { middlewareMode: true },

@@ -403,3 +403,102 @@ export async function recordSupabaseAcceso(
     .single();
   return (data as SupabaseRegistroAccesoRow | null) ?? null;
 }
+
+export interface PublicQrVerificationRecord {
+  residentKey?: string;
+  name?: string;
+  houseLabel?: string;
+  phone?: string;
+  active?: boolean;
+  vehicleLabel?: string;
+  plate?: string;
+  code?: string;
+}
+
+/**
+ * Read-only lookup for a single scanned corbatín QR without requiring admin login.
+ * Checks /api/public/qr-verify first, then falls back to direct single-row Supabase lookup on static hosting.
+ */
+export async function fetchPublicQrVerification(
+  vehicleCode: string,
+): Promise<PublicQrVerificationRecord | null> {
+  const trimmed = vehicleCode.trim();
+  if (!trimmed || trimmed.length > 64) return null;
+
+  const codigoQr = toDeterministicUuid(`qr:${trimmed.toUpperCase()}`);
+
+  try {
+    const response = await fetch(`/api/public/qr-verify?codigo_qr=${encodeURIComponent(codigoQr)}`);
+    const contentType = response.headers.get('content-type') || '';
+    if (response.ok && contentType.includes('application/json')) {
+      const json = (await response.json().catch(() => ({}))) as {
+        ok?: boolean;
+        found?: boolean;
+        record?: PublicQrVerificationRecord;
+      };
+      if (json.found && json.record) {
+        return json.record;
+      }
+      if (json.ok && json.found === false) {
+        return null;
+      }
+    }
+  } catch {
+    // Fall back to direct browser Supabase lookup for static deployments (e.g. Netlify)
+  }
+
+  const client = getBrowserSupabaseClient();
+  if (!client) return null;
+
+  try {
+    const { data: marbete } = await client
+      .from('marbetes')
+      .select('folio, codigo_qr, vehiculo_id, estatus, notas')
+      .eq('codigo_qr', codigoQr)
+      .maybeSingle();
+
+    if (!marbete) return null;
+
+    const { data: vehiculo } = await client
+      .from('vehiculos')
+      .select('vivienda_id, placas')
+      .eq('id', marbete.vehiculo_id)
+      .maybeSingle();
+
+    const { data: vivienda } = vehiculo?.vivienda_id
+      ? await client
+          .from('viviendas')
+          .select('residente_titular, calle, numero_exterior, numero_interior, telefono, al_corriente')
+          .eq('id', vehiculo.vivienda_id)
+          .maybeSingle()
+      : { data: null };
+
+    const notasParts =
+      typeof marbete.notas === 'string'
+        ? marbete.notas.split('·').map((p: string) => p.trim())
+        : [];
+    const residentKey =
+      notasParts[0] && /^RES\d+$/i.test(notasParts[0]) ? notasParts[0].toUpperCase() : undefined;
+
+    const houseLabel = vivienda
+      ? `${vivienda.calle || 'Sin calle'} #${vivienda.numero_exterior || 'S/N'}${
+          vivienda.numero_interior ? ` Int. ${vivienda.numero_interior}` : ''
+        }`
+      : undefined;
+
+    return {
+      residentKey,
+      name: vivienda?.residente_titular || undefined,
+      houseLabel,
+      phone: vivienda?.telefono || undefined,
+      active:
+        String(marbete.estatus || 'activo').toLowerCase() === 'activo' &&
+        vivienda?.al_corriente !== false,
+      vehicleLabel: notasParts[1] || 'Auto 1',
+      plate: vehiculo?.placas || undefined,
+      code: notasParts[2] || trimmed,
+    };
+  } catch {
+    return null;
+  }
+}
