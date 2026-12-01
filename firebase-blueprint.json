@@ -33,26 +33,44 @@
     },
     "Resident": {
       "title": "Resident",
-      "description": "Resident account profile with PII (email, phone) and registered automobile QR codes.",
+      "description": "Resident account profile with PII (email, phone) and registered plate-only automobile QR codes.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "residentKey": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^RES[0-9]+$" },
         "username": { "type": "string", "minLength": 2, "maxLength": 64 },
         "name": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "email": { "type": "string", "maxLength": 160 },
         "phone": { "type": "string", "maxLength": 32 },
         "role": { "type": "string", "enum": ["resident", "treasurer", "admin", "guard"] },
         "houseId": { "type": "string", "maxLength": 128 },
         "active": { "type": "boolean" },
         "qrCode": { "type": "string", "maxLength": 64 },
         "carCount": { "type": "number" },
-        "vehicleQrCodes": { "type": "array", "description": "Up to 10 registered automobiles with QR code, plate, color, and model." },
+        "vehicleQrCodes": { "type": "array", "description": "Up to 10 registered automobiles with QR code and plate." },
         "ownerUid": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "residentKey", "username", "name", "email", "role", "active", "qrCode", "carCount", "vehicleQrCodes", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "QrPassPublic": {
+      "title": "QrPassPublic",
+      "description": "Single-document public verification card for a scanned corbatín QR pass (no email PII, never listable publicly).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "residentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "residentKey": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^RES[0-9]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "houseLabel": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "active": { "type": "boolean" },
+        "vehicleLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "plate": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "residentId", "residentKey", "name", "houseLabel", "active", "vehicleLabel", "updatedAt"]
     },
     "PaymentRecord": {
       "title": "PaymentRecord",
@@ -138,8 +156,6 @@
         "visitorName": { "type": "string", "minLength": 2, "maxLength": 120 },
         "phone": { "type": "string", "maxLength": 32 },
         "plate": { "type": "string", "maxLength": 32 },
-        "vehicleModel": { "type": "string", "maxLength": 80 },
-        "vehicleColor": { "type": "string", "maxLength": 40 },
         "companions": { "type": "number" },
         "accessType": { "type": "string", "enum": ["single", "multi"] },
         "validFrom": { "type": "string", "maxLength": 20 },
@@ -200,6 +216,10 @@
     "/residents/{residentId}": {
       "schema": { "$ref": "#/entities/Resident" },
       "description": "Resident accounts, PII, and per-automobile QR records."
+    },
+    "/qrPasses/{qrPassId}": {
+      "schema": { "$ref": "#/entities/QrPassPublic" },
+      "description": "Public single-pass QR verification cards keyed by exact vehicle QR code (get-only, non-listable)."
     },
     "/payments/{paymentId}": {
       "schema": { "$ref": "#/entities/PaymentRecord" },

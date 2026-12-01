@@ -54,3 +54,14 @@ test('Every collection in firebase-blueprint.json has an explicit match block in
     );
   }
 });
+
+test('Public /qrPasses split collection forbids public list scraping and restricts writes to admins', () => {
+  const qrMatch = rules.match(/match \/qrPasses\/\{qrPassId\}[\s\S]*?\n    \}/);
+  assert.ok(qrMatch, 'qrPasses match block must exist');
+  const block = qrMatch[0];
+  assert.match(block, /allow get: if isValidId\(qrPassId\);/);
+  assert.match(block, /allow list: if isBootstrapAdmin\(\);/);
+  assert.match(block, /allow create:[\s\S]*isValidQrPass\(incoming\(\)\)[\s\S]*isAdmin\(\)/);
+  assert.match(block, /allow update:[\s\S]*isValidQrPass\(incoming\(\)\)[\s\S]*isAdmin\(\)/);
+  assert.match(block, /allow delete:[\s\S]*isAdmin\(\)/);
+});

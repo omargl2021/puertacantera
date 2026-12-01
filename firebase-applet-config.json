@@ -1,12 +1,12 @@
 {
-  "projectId": "gen-lang-client-0952812630",
-  "appId": "1:14999079678:web:76696de66d296f1ebd73af",
-  "apiKey": "AIzaSyAhdwS_gS1kGE9REoEjX4QFWByTdljKACY",
-  "authDomain": "gen-lang-client-0952812630.firebaseapp.com",
+  "projectId": "puertacantera",
+  "appId": "1:437799094368:web:c8a85120fc834e9d4edb05",
+  "apiKey": "AIzaSyDswzn6BZ2sFXcM3_42Fn4MBtd9C_Ad3Ww",
+  "authDomain": "puertacantera.firebaseapp.com",
   "firestoreDatabaseId": "ai-studio-puertacantera-a11465ac-b15c-4d2f-a2c4-a3b2c2bd7752",
-  "storageBucket": "gen-lang-client-0952812630.firebasestorage.app",
-  "messagingSenderId": "14999079678",
+  "storageBucket": "puertacantera.firebasestorage.app",
+  "messagingSenderId": "437799094368",
   "measurementId": "",
-  "oAuthClientId": "14999079678-oovitf123pihi49p7f64tnearbpbunn5.apps.googleusercontent.com",
+  "oAuthClientId": "437799094368-1id18uvjnlojvq4ne2j5cscmcapan6j2.apps.googleusercontent.com",
   "recaptchaSiteKey": ""
 }

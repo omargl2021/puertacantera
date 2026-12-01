@@ -79,7 +79,7 @@ service cloud.firestore {
         && data.residentKey is string && data.residentKey.size() >= 4 && data.residentKey.size() <= 20 && data.residentKey.matches('^RES[0-9]+$')
         && data.username is string && data.username.size() >= 2 && data.username.size() <= 64
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
-        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.email is string && data.email.size() <= 160
         && isValidOptionalString(data, 'phone', 32)
         && data.role in ['resident', 'treasurer', 'admin', 'guard']
         && (!('houseId' in data) || data.houseId == null || (data.houseId is string && data.houseId.size() <= 128))
@@ -90,6 +90,21 @@ service cloud.firestore {
         && (data.vehicleQrCodes.size() == 0 || data.vehicleQrCodes[0] is map)
         && data.ownerUid is string && data.ownerUid.size() <= 128
         && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQrPass(data) {
+      return data.keys().hasAll(['id', 'residentId', 'residentKey', 'name', 'houseLabel', 'active', 'vehicleLabel', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'residentId', 'residentKey', 'name', 'houseLabel', 'phone', 'active', 'vehicleLabel', 'plate', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.residentId)
+        && data.residentKey is string && data.residentKey.size() >= 4 && data.residentKey.size() <= 20 && data.residentKey.matches('^RES[0-9]+$')
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.houseLabel is string && data.houseLabel.size() >= 1 && data.houseLabel.size() <= 160
+        && isValidOptionalString(data, 'phone', 32)
+        && data.active is bool
+        && data.vehicleLabel is string && data.vehicleLabel.size() >= 1 && data.vehicleLabel.size() <= 40
+        && isValidOptionalString(data, 'plate', 32)
         && data.updatedAt is timestamp;
     }
 
@@ -158,7 +173,7 @@ service cloud.firestore {
 
     function isValidVisit(data) {
       return data.keys().hasAll(['id', 'code', 'houseId', 'ownerUid', 'createdByName', 'visitorName', 'companions', 'accessType', 'validFrom', 'validUntil', 'status', 'createdDate', 'entries', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'code', 'houseId', 'ownerUid', 'createdByName', 'visitorName', 'phone', 'plate', 'vehicleModel', 'vehicleColor', 'companions', 'accessType', 'validFrom', 'validUntil', 'status', 'createdDate', 'entries', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'code', 'houseId', 'ownerUid', 'createdByName', 'visitorName', 'phone', 'plate', 'companions', 'accessType', 'validFrom', 'validUntil', 'status', 'createdDate', 'entries', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && data.code is string && data.code.size() >= 4 && data.code.size() <= 32
         && data.houseId is string && data.houseId.size() >= 1 && data.houseId.size() <= 128
@@ -167,8 +182,6 @@ service cloud.firestore {
         && data.visitorName is string && data.visitorName.size() >= 2 && data.visitorName.size() <= 120
         && isValidOptionalString(data, 'phone', 32)
         && isValidOptionalString(data, 'plate', 32)
-        && isValidOptionalString(data, 'vehicleModel', 80)
-        && isValidOptionalString(data, 'vehicleColor', 40)
         && data.companions is number && data.companions >= 0 && data.companions <= 20
         && data.accessType in ['single', 'multi']
         && data.validFrom is string && data.validFrom.size() >= 8 && data.validFrom.size() <= 20
@@ -270,6 +283,23 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && isAdmin();
       allow delete: if isValidId(residentId) && isAdmin();
+    }
+
+    // Split public QR verification card: single-document get by exact pass code only (never publicly listable)
+    match /qrPasses/{qrPassId} {
+      allow get: if isValidId(qrPassId);
+      allow list: if isBootstrapAdmin();
+      allow create: if isValidId(qrPassId)
+        && isValidQrPass(incoming())
+        && incoming().id == qrPassId
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isValidId(qrPassId)
+        && isValidQrPass(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if isValidId(qrPassId) && isAdmin();
     }
 
     match /payments/{paymentId} {

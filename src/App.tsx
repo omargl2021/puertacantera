@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { CheckCircle2 } from 'lucide-react';
 import {
   AdminAuditLogView,
@@ -27,24 +28,30 @@ import {
 import { ResidentQrScanModal } from './components/ResidentQrScanModal';
 import { ResidentShell } from './components/ResidentShell';
 import { SEED_DATABASE } from './data/seedData';
+import { auth, FIREBASE_PROJECT_ID, googleProvider } from './firebase';
 import {
-  deleteSupabaseUser,
-  fetchPublicQrVerification,
-  fetchSupabaseRecords,
-  fetchSupabaseStatus,
-  recordSupabaseAcceso,
-  syncAllToSupabase,
-  syncSupabaseUser,
-  updateSupabaseViviendaAlCorriente,
-  type SupabaseConnectionStatus,
-} from './services/supabaseSync';
+  checkIsFirebaseAdminAccount,
+  deleteNoticeFromFirestore,
+  deleteResidentFromFirestore,
+  fetchPublicQrPassFromFirestore,
+  saveAuditLogToFirestore,
+  saveFeeScheduleToFirestore,
+  saveHouseToFirestore,
+  saveNoticeToFirestore,
+  savePaymentToFirestore,
+  saveReportToFirestore,
+  saveResidentToFirestore,
+  saveVisitToFirestore,
+  subscribeToPortalCollections,
+  syncAllToFirestore,
+  type FirebaseConnectionStatus,
+} from './services/firebaseSync';
 import type { AppRoute, PortalDatabase, PortalUser, ScannedResidentData } from './types/portal';
 import {
   addHouse,
   cancelVisitPass,
   checkInVisitPass,
   commentAndUpdateReport,
-  computeHouseBalance,
   createReport,
   createVisitPass,
   DEFAULT_NOW_ISO,
@@ -66,7 +73,6 @@ import {
   type ExcelImportBatchResult,
   type ParsedExcelResidentRow,
 } from './utils/portalLogic';
-import { mergeSupabaseSnapshotIntoDb } from './utils/supabaseMapper';
 
 const DB_STORAGE_KEY = 'puerta_cantera_v2_db';
 
@@ -137,12 +143,27 @@ export default function App() {
     parseResidentQrScanParams(window.location.search, db, window.location.origin),
   );
   const [toast, setToast] = useState<string | null>(null);
-  const [supabaseStatus, setSupabaseStatus] = useState<SupabaseConnectionStatus | null>(null);
+  const [firebaseStatus, setFirebaseStatus] = useState<FirebaseConnectionStatus>({
+    configured: true,
+    authenticated: false,
+    connected: false,
+    projectId: FIREBASE_PROJECT_ID,
+  });
+  const currentUserIdRef = useRef<string | null>(currentUserId);
+  const scannedResidentRef = useRef<ScannedResidentData | null>(scannedResident);
   const toastTimer = useRef<number | null>(null);
 
   useEffect(() => {
     dbRef.current = db;
   }, [db]);
+
+  useEffect(() => {
+    currentUserIdRef.current = currentUserId;
+  }, [currentUserId]);
+
+  useEffect(() => {
+    scannedResidentRef.current = scannedResident;
+  }, [scannedResident]);
 
   const showToast = (message: string, durationMs = 4500) => {
     setToast(message);
@@ -158,7 +179,7 @@ export default function App() {
     }
   };
 
-  // Persist database changes in browser localStorage
+  // Persist database changes in browser localStorage as offline cache
   useEffect(() => {
     try {
       window.localStorage.setItem(DB_STORAGE_KEY, JSON.stringify(db));
@@ -176,23 +197,23 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [route, currentUserId, scannedResident]);
 
-  // Refresh public QR verification card with live read-only Supabase status when opened without login
+  // Refresh public QR verification card with live read-only Firestore /qrPasses/{code} status without login
   const scannedCodeForLookup = !currentUserId ? scannedResident?.code ?? null : null;
   useEffect(() => {
     if (!scannedCodeForLookup) return;
     let cancelled = false;
-    void fetchPublicQrVerification(scannedCodeForLookup).then((live) => {
+    void fetchPublicQrPassFromFirestore(scannedCodeForLookup).then((live) => {
       if (cancelled || !live) return;
       setScannedResident((prev) => {
         if (!prev || prev.code !== scannedCodeForLookup) return prev;
         return {
           ...prev,
-          residentKey: live.residentKey ?? prev.residentKey,
-          name: live.name ?? prev.name,
-          houseLabel: live.houseLabel ?? prev.houseLabel,
+          residentKey: live.residentKey || prev.residentKey,
+          name: live.name || prev.name,
+          houseLabel: live.houseLabel || prev.houseLabel,
           phone: live.phone ?? prev.phone,
           active: typeof live.active === 'boolean' ? live.active : prev.active,
-          vehicleLabel: live.vehicleLabel ?? prev.vehicleLabel,
+          vehicleLabel: live.vehicleLabel || prev.vehicleLabel,
           plate: live.plate ?? prev.plate,
         };
       });
@@ -211,42 +232,74 @@ export default function App() {
     setDb(nextDb);
   };
 
-  const refreshSupabaseData = async (token: string | null) => {
-    const status = await fetchSupabaseStatus(token);
-    setSupabaseStatus(status);
-    if (!status.configured) return;
-    const records = await fetchSupabaseRecords(token);
-    if (records.snapshot) {
-      const merged = mergeSupabaseSnapshotIntoDb(dbRef.current, records.snapshot);
-      commitDbChange(merged);
+  const persistLatestAudit = (nextDb: PortalDatabase) => {
+    const latest = nextDb.auditLog[0];
+    if (latest) {
+      void saveAuditLogToFirestore(latest).catch(() => {});
     }
   };
 
+  // Subscribe to Firebase Authentication + Firestore real-time portal sync
   useEffect(() => {
-    if (!currentUserId || !isAdminUser(currentUser)) return;
-    void refreshSupabaseData(authToken);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUserId, authToken]);
+    let unsubscribeCollections: (() => void) | null = null;
+
+    const unsubscribeAuth = onAuthStateChanged(auth, (fbUser) => {
+      if (unsubscribeCollections) {
+        unsubscribeCollections();
+        unsubscribeCollections = null;
+      }
+
+      if (!fbUser) {
+        setFirebaseStatus({
+          configured: true,
+          authenticated: false,
+          connected: false,
+          projectId: FIREBASE_PROJECT_ID,
+          userEmail: null,
+        });
+        return;
+      }
+
+      void checkIsFirebaseAdminAccount().then((isAdminAccount) => {
+        if (!isAdminAccount) {
+          setFirebaseStatus({
+            configured: true,
+            authenticated: true,
+            connected: false,
+            projectId: FIREBASE_PROJECT_ID,
+            userEmail: fbUser.email,
+            error: 'Esta cuenta de Google no tiene permisos de administrador.',
+          });
+          return;
+        }
+
+        // Auto-enter admin session when signed into Firebase with authorized Google account
+        if (!currentUserIdRef.current && !scannedResidentRef.current) {
+          const adminUser =
+            dbRef.current.users.find((u) => isPrimaryAdminUser(u)) ??
+            dbRef.current.users.find((u) => u.role === 'admin');
+          if (adminUser) {
+            setCurrentUserId(adminUser.id);
+            setRoute((prev) => (prev === '/login' ? '/' : prev));
+          }
+        }
+
+        unsubscribeCollections = subscribeToPortalCollections(
+          () => dbRef.current,
+          commitDbChange,
+          setFirebaseStatus,
+        );
+      });
+    });
+
+    return () => {
+      if (unsubscribeCollections) unsubscribeCollections();
+      unsubscribeAuth();
+    };
+  }, []);
 
   const handleOpenQrScan = (data: ScannedResidentData) => {
     setScannedResident(data);
-    void recordSupabaseAcceso(
-      authToken,
-      data.residentKey,
-      data.code,
-      'escaneo_qr',
-      `${data.name} · ${data.vehicleLabel}${data.plate ? ` (${data.plate})` : ''}`,
-    ).then((created) => {
-      if (created) {
-        commitDbChange({
-          ...dbRef.current,
-          supabaseRegistrosAcceso: [
-            created,
-            ...(dbRef.current.supabaseRegistrosAcceso ?? []),
-          ].slice(0, 200),
-        });
-      }
-    });
   };
 
   const navigate = (nextRoute: AppRoute) => {
@@ -259,7 +312,7 @@ export default function App() {
     setRoute(nextRoute);
   };
 
-  const completeAdminSignIn = (token: string | null): string | null => {
+  const completeAdminSignIn = (token: string | null, welcomeMessage?: string): string | null => {
     const adminUser =
       dbRef.current.users.find((u) => isPrimaryAdminUser(u)) ??
       dbRef.current.users.find((u) => u.role === 'admin');
@@ -269,9 +322,30 @@ export default function App() {
     setAuthToken(token);
     setCurrentUserId(adminUser.id);
     setPrevRoute('/login');
-    setRoute('/');
-    showToast('Bienvenido administrador (ADMON).');
+    setRoute((prev) => (prev === '/login' ? '/' : prev));
+    showToast(welcomeMessage || 'Bienvenido administrador (ADMON).');
     return null;
+  };
+
+  const handleGoogleLogin = async (): Promise<string | null> => {
+    try {
+      await signInWithPopup(auth, googleProvider);
+      const isAdminAccount = await checkIsFirebaseAdminAccount();
+      if (!isAdminAccount) {
+        await signOut(auth).catch(() => {});
+        return 'Esta cuenta de Google no tiene permisos de administración.';
+      }
+      return completeAdminSignIn(null, 'Conectado con Google y sincronizado con Firebase.');
+    } catch (error) {
+      const code = (error as { code?: string })?.code ?? '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return 'Inicio de sesión con Google cancelado.';
+      }
+      if (code === 'auth/unauthorized-domain') {
+        return 'Dominio no autorizado en Firebase. Agrégalo en Firebase Console → Authentication → Authorized domains.';
+      }
+      return 'No se pudo iniciar sesión con Google. Intenta de nuevo.';
+    }
   };
 
   const handleLogin = async (username: string, password: string): Promise<string | null> => {
@@ -324,6 +398,9 @@ export default function App() {
         headers: { Authorization: `Bearer ${authToken}` },
       }).catch(() => {});
     }
+    if (auth.currentUser) {
+      void signOut(auth).catch(() => {});
+    }
     setAuthToken(null);
     setCurrentUserId(null);
     setPrevRoute(route);
@@ -367,7 +444,11 @@ export default function App() {
   if (!currentUser || route === '/login') {
     return (
       <>
-        <AuthView onLogin={handleLogin} onOpenPrivacy={() => navigate('/privacidad')} />
+        <AuthView
+          onLogin={handleLogin}
+          onGoogleLogin={handleGoogleLogin}
+          onOpenPrivacy={() => navigate('/privacidad')}
+        />
         {toast && <ToastBanner message={toast} />}
       </>
     );
@@ -377,15 +458,14 @@ export default function App() {
   const isAdminRoute = route.startsWith('/admin') && userIsAdmin;
   const pendingPaymentsCount = db.payments.filter((p) => p.status === 'pending').length;
 
-  const handleSyncSupabase = async () => {
-    const res = await syncAllToSupabase(authToken, dbRef.current);
+  const handleSyncFirebase = async () => {
+    const res = await syncAllToFirestore(dbRef.current);
     if (!res.ok) {
-      showToast(res.error || 'No se pudo sincronizar con Supabase.');
+      showToast(res.error || 'No se pudo sincronizar con Firebase.');
       return;
     }
-    await refreshSupabaseData(authToken);
     showToast(
-      `Supabase sincronizado (${res.synced?.viviendas ?? 0} viviendas, ${res.synced?.vehiculos ?? 0} vehículos, ${res.synced?.marbetes ?? 0} marbetes).`,
+      `Firebase sincronizado (${res.synced?.houses ?? 0} casas, ${res.synced?.residents ?? 0} residentes, ${res.synced?.qrPasses ?? 0} pases QR).`,
     );
   };
 
@@ -396,12 +476,11 @@ export default function App() {
     const res = inviteUser(dbRef.current, input, currentUser.name, nowIso());
     if (res.error) return { error: res.error };
     commitDbChange(res.db);
+    persistLatestAudit(res.db);
     if (res.user) {
-      void syncSupabaseUser(authToken, res.db, res.user).then((syncRes) => {
-        if (syncRes.ok) {
-          void fetchSupabaseStatus(authToken).then(setSupabaseStatus);
-        } else if (supabaseStatus?.configured && syncRes.error) {
-          showToast(`No se guardó en Supabase: ${syncRes.error}`);
+      void saveResidentToFirestore(res.db, res.user).then((syncRes) => {
+        if (!syncRes.ok && firebaseStatus.authenticated && syncRes.error) {
+          showToast(`No se guardó en Firebase: ${syncRes.error}`);
         }
       });
     }
@@ -422,16 +501,19 @@ export default function App() {
     if (!userIsAdmin) {
       return 'Solo el administrador puede modificar datos de residentes.';
     }
+    const previousUser = dbRef.current.users.find((u) => u.id === userId) ?? null;
+    const previousVehicleCodes = previousUser
+      ? previousUser.vehicleQrCodes.map((v) => v.code)
+      : [];
     const res = updateUserAccess(dbRef.current, userId, patch, currentUser.name, nowIso());
     if (res.error) return res.error;
     commitDbChange(res.db);
+    persistLatestAudit(res.db);
     const updatedUser = res.db.users.find((u) => u.id === userId);
     if (updatedUser) {
-      void syncSupabaseUser(authToken, res.db, updatedUser).then((syncRes) => {
-        if (syncRes.ok) {
-          void fetchSupabaseStatus(authToken).then(setSupabaseStatus);
-        } else if (supabaseStatus?.configured && syncRes.error) {
-          showToast(`No se actualizó en Supabase: ${syncRes.error}`);
+      void saveResidentToFirestore(res.db, updatedUser, previousVehicleCodes).then((syncRes) => {
+        if (!syncRes.ok && firebaseStatus.authenticated && syncRes.error) {
+          showToast(`No se actualizó en Firebase: ${syncRes.error}`);
         }
       });
     }
@@ -457,11 +539,10 @@ export default function App() {
     const res = importResidentsBatch(dbRef.current, rows, currentUser.name, nowIso());
     if (res.added.length > 0) {
       commitDbChange(res.db);
-      void syncAllToSupabase(authToken, res.db).then((syncRes) => {
-        if (syncRes.ok) {
-          void fetchSupabaseStatus(authToken).then(setSupabaseStatus);
-        } else if (supabaseStatus?.configured && syncRes.error) {
-          showToast(`No se sincronizó con Supabase: ${syncRes.error}`);
+      persistLatestAudit(res.db);
+      void syncAllToFirestore(res.db).then((syncRes) => {
+        if (!syncRes.ok && firebaseStatus.authenticated && syncRes.error) {
+          showToast(`No se sincronizó con Firebase: ${syncRes.error}`);
         }
       });
       showToast(
@@ -485,12 +566,11 @@ export default function App() {
     const res = deleteResident(dbRef.current, userId, currentUser.name, nowIso());
     if (res.error) return res.error;
     commitDbChange(res.db);
+    persistLatestAudit(res.db);
     if (targetUser) {
-      void deleteSupabaseUser(authToken, targetUser).then((delRes) => {
-        if (delRes.ok) {
-          void fetchSupabaseStatus(authToken).then(setSupabaseStatus);
-        } else if (supabaseStatus?.configured && delRes.error) {
-          showToast(`No se eliminó en Supabase: ${delRes.error}`);
+      void deleteResidentFromFirestore(targetUser).then((delRes) => {
+        if (!delRes.ok && firebaseStatus.authenticated && delRes.error) {
+          showToast(`No se eliminó en Firebase: ${delRes.error}`);
         }
       });
     }
@@ -521,21 +601,10 @@ export default function App() {
                 );
                 if (res.error) return res.error;
                 commitDbChange(res.db);
+                persistLatestAudit(res.db);
                 const payment = res.db.payments.find((p) => p.id === paymentId);
-                const paidHouse = payment
-                  ? res.db.houses.find((h) => h.id === payment.houseId) ?? null
-                  : null;
-                if (payment && paidHouse) {
-                  const balance = computeHouseBalance(
-                    paidHouse,
-                    res.db.feeHistory,
-                    res.db.payments,
-                  );
-                  void updateSupabaseViviendaAlCorriente(
-                    authToken,
-                    payment.houseId,
-                    balance.status === 'ok',
-                  );
+                if (payment) {
+                  void savePaymentToFirestore(payment).catch(() => {});
                 }
                 showToast(
                   decision === 'approved'
@@ -560,6 +629,11 @@ export default function App() {
                 const res = updateFeeSchedule(dbRef.current, input, currentUser.name, nowIso());
                 if (res.error) return res.error;
                 commitDbChange(res.db);
+                persistLatestAudit(res.db);
+                const latestFee = res.db.feeHistory[0];
+                if (latestFee) {
+                  void saveFeeScheduleToFirestore(latestFee).catch(() => {});
+                }
                 showToast('Cuotas actualizadas correctamente.');
                 return null;
               }}
@@ -573,11 +647,19 @@ export default function App() {
                 const res = publishNotice(dbRef.current, input, currentUser.name, nowIso());
                 if (res.error) return res.error;
                 commitDbChange(res.db);
+                persistLatestAudit(res.db);
+                const createdNotice = res.db.notices[0];
+                if (createdNotice) {
+                  void saveNoticeToFirestore(createdNotice).catch(() => {});
+                }
                 showToast('Aviso publicado.');
                 return null;
               }}
               onDeleteNotice={(id) => {
-                commitDbChange(deleteNotice(dbRef.current, id, currentUser.name, nowIso()));
+                const nextDb = deleteNotice(dbRef.current, id, currentUser.name, nowIso());
+                commitDbChange(nextDb);
+                persistLatestAudit(nextDb);
+                void deleteNoticeFromFirestore(id).catch(() => {});
                 showToast('Aviso eliminado.');
               }}
             />
@@ -598,6 +680,11 @@ export default function App() {
                 );
                 if (res.error) return res.error;
                 commitDbChange(res.db);
+                persistLatestAudit(res.db);
+                const updatedReport = res.db.reports.find((r) => r.id === reportId);
+                if (updatedReport) {
+                  void saveReportToFirestore(updatedReport).catch(() => {});
+                }
                 showToast('Reporte actualizado.');
                 return null;
               }}
@@ -609,12 +696,17 @@ export default function App() {
           {route === '/admin/padron' && (
             <AdminDirectoryView
               db={db}
-              supabaseStatus={supabaseStatus}
-              onSyncSupabase={handleSyncSupabase}
+              firebaseStatus={firebaseStatus}
+              onSyncFirebase={handleSyncFirebase}
+              onConnectGoogle={handleGoogleLogin}
               onAddHouse={(input) => {
                 const res = addHouse(dbRef.current, input, currentUser.name, nowIso());
                 if (res.error) return res.error;
                 commitDbChange(res.db);
+                persistLatestAudit(res.db);
+                if (res.house) {
+                  void saveHouseToFirestore(res.house);
+                }
                 showToast('Casa agregada al padrón.');
                 return null;
               }}
@@ -622,9 +714,14 @@ export default function App() {
                 const res = updateHouse(dbRef.current, houseId, patch, currentUser.name, nowIso());
                 if (res.error) return res.error;
                 commitDbChange(res.db);
+                persistLatestAudit(res.db);
+                const updatedHouse = res.db.houses.find((h) => h.id === houseId);
+                if (updatedHouse) {
+                  void saveHouseToFirestore(updatedHouse);
+                }
                 const linkedUsers = res.db.users.filter((u) => u.houseId === houseId);
                 for (const lu of linkedUsers) {
-                  void syncSupabaseUser(authToken, res.db, lu);
+                  void saveResidentToFirestore(res.db, lu);
                 }
                 showToast('Casa actualizada.');
                 return null;
@@ -728,6 +825,9 @@ export default function App() {
               const res = submitPayment(dbRef.current, input, currentUser, nowIso());
               if (res.error) return res.error;
               commitDbChange(res.db);
+              if (res.payment) {
+                void savePaymentToFirestore(res.payment).catch(() => {});
+              }
               showToast('Comprobante enviado a tesorería para validación.');
               return null;
             }}
@@ -743,17 +843,33 @@ export default function App() {
               const res = createVisitPass(dbRef.current, input, currentUser, nowIso());
               if (res.error) return res.error;
               commitDbChange(res.db);
+              if (res.pass) {
+                void saveVisitToFirestore(res.pass).catch(() => {});
+              }
               showToast(`Pase ${res.pass?.code} generado.`);
               return null;
             }}
             onCancelPass={(passId) => {
-              commitDbChange(cancelVisitPass(dbRef.current, passId, currentUser.name, nowIso()));
+              const nextDb = cancelVisitPass(dbRef.current, passId, currentUser.name, nowIso());
+              commitDbChange(nextDb);
+              const updatedPass = nextDb.passes.find((p) => p.id === passId);
+              if (updatedPass) {
+                void saveVisitToFirestore(updatedPass).catch(() => {});
+              }
               showToast('Pase cancelado.');
             }}
             onCheckInPass={(passId) => {
-              commitDbChange(
-                checkInVisitPass(dbRef.current, passId, 'Caseta principal', nowIso()),
+              const nextDb = checkInVisitPass(
+                dbRef.current,
+                passId,
+                'Caseta principal',
+                nowIso(),
               );
+              commitDbChange(nextDb);
+              const updatedPass = nextDb.passes.find((p) => p.id === passId);
+              if (updatedPass) {
+                void saveVisitToFirestore(updatedPass).catch(() => {});
+              }
               showToast('Entrada registrada en la bitácora de visitas.');
             }}
             onCopyCode={(code) => {
@@ -772,6 +888,9 @@ export default function App() {
               const res = createReport(dbRef.current, input, currentUser, nowIso());
               if (res.error) return res.error;
               commitDbChange(res.db);
+              if (res.report) {
+                void saveReportToFirestore(res.report).catch(() => {});
+              }
               showToast(`Reporte ${res.report?.folio} registrado.`);
               return null;
             }}
