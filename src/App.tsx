@@ -342,7 +342,8 @@ export default function App() {
         return 'Inicio de sesión con Google cancelado.';
       }
       if (code === 'auth/unauthorized-domain') {
-        return 'Dominio no autorizado en Firebase. Agrégalo en Firebase Console → Authentication → Authorized domains.';
+        const host = window.location.hostname;
+        return `El dominio "${host}" no está autorizado en Firebase. Agrégalo en Firebase Console → Authentication → Settings → Authorized domains.`;
       }
       return 'No se pudo iniciar sesión con Google. Intenta de nuevo.';
     }
