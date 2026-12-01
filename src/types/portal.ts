@@ -45,7 +45,6 @@ export interface PortalUser {
   residentKey: string;
   username?: string;
   name: string;
-  email: string;
   role: UserRole;
   houseId: string | null;
   active: boolean;
@@ -58,7 +57,6 @@ export interface PortalUser {
 export interface Invitation {
   id: string;
   residentKey: string;
-  email: string;
   name?: string;
   phone?: string;
   role: UserRole;
@@ -189,7 +187,6 @@ export interface ScannedResidentData {
   code: string;
   residentKey: string;
   name: string;
-  email: string;
   phone?: string;
   houseLabel: string;
   active: boolean;

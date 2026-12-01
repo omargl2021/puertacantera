@@ -45,6 +45,7 @@ export function ImportExcelModal({ onClose, onImport, onNotify }: ImportExcelMod
           { value: 'Calle', fontWeight: 'bold' as const },
           { value: 'Número ext', fontWeight: 'bold' as const },
           { value: 'Num Int', fontWeight: 'bold' as const },
+          { value: 'Autos', fontWeight: 'bold' as const },
           { value: 'Placas', fontWeight: 'bold' as const },
         ],
         [
@@ -53,6 +54,7 @@ export function ImportExcelModal({ onClose, onImport, onNotify }: ImportExcelMod
           { value: 'Av. Cantera', type: String },
           { value: '205', type: String },
           { value: '', type: String },
+          { value: 2, type: Number },
           { value: 'QRO-123-A, QRO-456-B', type: String },
         ],
         [
@@ -61,7 +63,8 @@ export function ImportExcelModal({ onClose, onImport, onNotify }: ImportExcelMod
           { value: 'Calle Girasol', type: String },
           { value: '112', type: String },
           { value: '2B', type: String },
-          { value: 'QRO-789-C', type: String },
+          { value: 1, type: Number },
+          { value: 'GTO-789-C', type: String },
         ],
       ];
 
@@ -72,6 +75,7 @@ export function ImportExcelModal({ onClose, onImport, onNotify }: ImportExcelMod
           { width: 16 },
           { width: 22 },
           { width: 12 },
+          { width: 10 },
           { width: 10 },
           { width: 26 },
         ],
@@ -180,7 +184,7 @@ export function ImportExcelModal({ onClose, onImport, onNotify }: ImportExcelMod
             </div>
             <p className="mt-0.5 text-xs text-stone">
               Carga un archivo .xlsx o .csv para registrar residentes con clave consecutiva (RES###),
-              dirección única y QR automático por placa.
+              dirección única y QR automático por automóvil.
             </p>
           </div>
           <button
@@ -280,7 +284,7 @@ export function ImportExcelModal({ onClose, onImport, onNotify }: ImportExcelMod
                     Columnas aceptadas en tu Excel
                   </span>
                   <span className="text-xs text-stone">
-                    Nombre completo · Teléfono · Calle · Número ext · Num Int · Placas (separa varias con coma)
+                    Nombre completo · Teléfono · Calle · Número ext · Num Int · Autos · Placas (separadas por coma)
                   </span>
                 </div>
                 <button
@@ -356,7 +360,7 @@ export function ImportExcelModal({ onClose, onImport, onNotify }: ImportExcelMod
                       {parsedRows.length === 1 ? 'residente' : 'residentes'})
                     </span>
                     <span className="text-xs text-stone">
-                      Se validarán nombres, direcciones y placas únicas al guardar
+                      Se validarán nombres y direcciones únicas al guardar
                     </span>
                   </div>
                   <div className="max-h-60 overflow-auto rounded-xl border border-line bg-white">
@@ -367,6 +371,7 @@ export function ImportExcelModal({ onClose, onImport, onNotify }: ImportExcelMod
                           <th className="px-3 py-2">Nombre completo</th>
                           <th className="px-3 py-2">Domicilio</th>
                           <th className="px-3 py-2">Teléfono</th>
+                          <th className="px-3 py-2">Autos</th>
                           <th className="px-3 py-2">Placas</th>
                         </tr>
                       </thead>
@@ -377,6 +382,10 @@ export function ImportExcelModal({ onClose, onImport, onNotify }: ImportExcelMod
                                 row.interiorNumber ? ` Int. ${row.interiorNumber}` : ''
                               }`
                             : 'Sin casa';
+                          const platesText = row.vehicles
+                            .map((v) => v.plate)
+                            .filter(Boolean)
+                            .join(', ');
                           return (
                             <tr key={row.rowNumber} className="border-b border-line last:border-0">
                               <td className="px-3 py-2 font-mono text-stone">{row.rowNumber}</td>
@@ -385,8 +394,11 @@ export function ImportExcelModal({ onClose, onImport, onNotify }: ImportExcelMod
                               </td>
                               <td className="px-3 py-2 text-ink-soft">{addr}</td>
                               <td className="px-3 py-2 text-stone">{row.phone || '—'}</td>
-                              <td className="px-3 py-2 font-mono text-ink">
-                                {row.plates.length > 0 ? row.plates.join(', ') : '—'}
+                              <td className="px-3 py-2 font-mono text-ink tabular-nums">
+                                {row.carCount}
+                              </td>
+                              <td className="px-3 py-2 font-mono text-stone">
+                                {platesText || '—'}
                               </td>
                             </tr>
                           );

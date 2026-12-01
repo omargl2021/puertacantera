@@ -1,4 +1,4 @@
-import { Car, Home, Mail, Phone, Printer, ShieldCheck, UserRound } from 'lucide-react';
+import { Car, Home, Phone, Printer, ShieldCheck, UserRound } from 'lucide-react';
 import type { ScannedResidentData } from '../types/portal';
 import { QrCodeSvg } from './QrCodeSvg';
 
@@ -34,8 +34,6 @@ export function ResidentQrScanModal({
     window.print();
     window.setTimeout(cleanup, 1200);
   };
-
-  const hasEmail = Boolean(data.email && data.email.trim() && data.email.trim() !== '—');
 
   const cardContent = (
     <div className="qr-scan-print-target my-auto flex w-full max-w-md flex-col gap-4 rounded-[24px] border border-gold/45 bg-white p-5 shadow-2xl sm:p-6">
@@ -101,21 +99,11 @@ export function ResidentQrScanModal({
               <span className="font-semibold text-ink">{data.phone || 'No registrado'}</span>
             </div>
           </div>
-
-          {hasEmail && (
-            <div className="flex items-start gap-2.5">
-              <Mail className="mt-0.5 size-4 shrink-0 text-cantera" />
-              <div className="flex min-w-0 flex-col">
-                <span className="text-[11px] font-medium text-stone">Correo electrónico</span>
-                <span className="truncate font-semibold text-ink">{data.email}</span>
-              </div>
-            </div>
-          )}
         </div>
       </div>
 
       {/* Vehicle Details */}
-      <div className="flex flex-col gap-2 rounded-2xl border border-gold/30 bg-cantera-soft/45 p-4">
+      <div className="flex flex-col gap-2.5 rounded-2xl border border-gold/30 bg-cantera-soft/45 p-4">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.1em] text-cantera uppercase">
             <Car className="size-3.5" />
@@ -124,15 +112,11 @@ export function ResidentQrScanModal({
           <span className="font-mono text-xs font-semibold text-stone">{data.code}</span>
         </div>
 
-        <div className="pt-0.5 text-xs">
-          <div className="rounded-xl bg-white px-3 py-2">
-            <span className="block text-[10px] font-semibold tracking-[0.06em] text-stone uppercase">
-              Placa
-            </span>
-            <span className="mt-0.5 block font-mono text-sm font-bold text-ink">
-              {data.plate || '—'}
-            </span>
-          </div>
+        <div className="rounded-xl border border-line bg-white px-3 py-2">
+          <span className="block text-[11px] font-medium text-stone">Placa</span>
+          <span className="font-mono text-sm font-semibold text-ink">
+            {data.plate || 'Sin placa registrada'}
+          </span>
         </div>
       </div>
 

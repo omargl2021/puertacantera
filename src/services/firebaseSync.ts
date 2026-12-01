@@ -1,6 +1,7 @@
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   onSnapshot,
@@ -98,6 +99,7 @@ async function upsertTimestampedDoc(
   collectionPath: string,
   docId: string,
   payload: Record<string, unknown>,
+  extraUpdateFields?: Record<string, unknown>,
 ): Promise<void> {
   const ref = doc(firestoreDb, collectionPath, docId);
   const fullPath = `${collectionPath}/${docId}`;
@@ -113,6 +115,7 @@ async function upsertTimestampedDoc(
     if (existsAlready) {
       await updateDoc(ref, {
         ...payload,
+        ...(extraUpdateFields ?? {}),
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -150,14 +153,14 @@ function buildHousePayload(house: House): Record<string, unknown> {
 function buildResidentPayload(user: PortalUser): Record<string, unknown> {
   const id = toSafeDocId(user.id, 'usr');
   const safeVehicles = user.vehicleQrCodes.slice(0, 10).map((v) => {
-    const item: Record<string, unknown> = {
+    const entry: Record<string, unknown> = {
       index: v.index,
       label: clampStr(v.label, 40) || `Auto ${v.index}`,
       code: clampStr(v.code, 64),
     };
-    const plate = clampStr(v.plate, 32);
-    if (plate) item.plate = plate;
-    return item;
+    const plate = clampStr(v.plate, 32).toUpperCase();
+    if (plate) entry.plate = plate;
+    return entry;
   });
 
   const safeKey = /^RES[0-9]+$/i.test(user.residentKey)
@@ -169,7 +172,6 @@ function buildResidentPayload(user: PortalUser): Record<string, unknown> {
     residentKey: safeKey,
     username: clampStr(user.username || safeKey, 64).padEnd(2, '0'),
     name: clampStr(user.name, 120).length >= 2 ? clampStr(user.name, 120) : 'Residente',
-    email: clampStr(user.email, 160),
     role: user.role,
     houseId: user.houseId ? toSafeDocId(user.houseId, 'house') : null,
     active: Boolean(user.active),
@@ -206,7 +208,7 @@ function buildQrPassPayload(
   };
   const phone = clampStr(user.phone, 32);
   if (phone) data.phone = phone;
-  const plate = clampStr(vehicle.plate, 32);
+  const plate = clampStr(vehicle.plate, 32).toUpperCase();
   if (plate) data.plate = plate;
   return data;
 }
@@ -300,7 +302,7 @@ function buildVisitPayload(visit: VisitPass): Record<string, unknown> {
   };
   const phone = clampStr(visit.phone, 32);
   if (phone) data.phone = phone;
-  const plate = clampStr(visit.plate, 32);
+  const plate = clampStr(visit.plate, 32).toUpperCase();
   if (plate) data.plate = plate;
   return data;
 }
@@ -363,7 +365,9 @@ export async function saveResidentToFirestore(
     }
 
     const residentId = toSafeDocId(user.id, 'usr');
-    await upsertTimestampedDoc('residents', residentId, buildResidentPayload(user));
+    await upsertTimestampedDoc('residents', residentId, buildResidentPayload(user), {
+      email: deleteField(),
+    });
 
     // Upsert split public QR verification cards for every vehicle
     const activeCodes = new Set<string>();
@@ -496,7 +500,9 @@ export async function syncAllToFirestore(
 
     for (const user of portalDb.users) {
       const residentId = toSafeDocId(user.id, 'usr');
-      await upsertTimestampedDoc('residents', residentId, buildResidentPayload(user));
+      await upsertTimestampedDoc('residents', residentId, buildResidentPayload(user), {
+        email: deleteField(),
+      });
       const house = user.houseId ? portalDb.houses.find((h) => h.id === user.houseId) ?? null : null;
       for (const vehicle of user.vehicleQrCodes) {
         const passId = toSafeDocId(vehicle.code, 'PC-QR');
@@ -710,22 +716,23 @@ export function subscribeToPortalCollections(
         state.residents = snap.docs.map((d) => {
           const data = d.data();
           const rawVehicles = Array.isArray(data.vehicleQrCodes) ? data.vehicleQrCodes : [];
-          const vehicleQrCodes: VehicleQrCode[] = rawVehicles.map((v, idx) => ({
-            index: Number((v as Record<string, unknown>).index ?? idx + 1),
-            label: String((v as Record<string, unknown>).label ?? `Auto ${idx + 1}`),
-            code: String((v as Record<string, unknown>).code ?? ''),
-            plate:
-              typeof (v as Record<string, unknown>).plate === 'string' &&
-              String((v as Record<string, unknown>).plate).trim()
-                ? String((v as Record<string, unknown>).plate)
-                : undefined,
-          }));
+          const vehicleQrCodes: VehicleQrCode[] = rawVehicles.map((v, idx) => {
+            const rawPlate = (v as Record<string, unknown>).plate;
+            const entry: VehicleQrCode = {
+              index: Number((v as Record<string, unknown>).index ?? idx + 1),
+              label: String((v as Record<string, unknown>).label ?? `Auto ${idx + 1}`),
+              code: String((v as Record<string, unknown>).code ?? ''),
+            };
+            if (typeof rawPlate === 'string' && rawPlate.trim()) {
+              entry.plate = rawPlate.trim().toUpperCase();
+            }
+            return entry;
+          });
           return {
             id: String(data.id ?? d.id),
             residentKey: String(data.residentKey ?? 'RES001'),
             username: String(data.username ?? ''),
             name: String(data.name ?? ''),
-            email: String(data.email ?? ''),
             phone: typeof data.phone === 'string' && data.phone ? data.phone : undefined,
             role: (data.role as PortalUser['role']) ?? 'resident',
             houseId: data.houseId ? String(data.houseId) : null,
@@ -828,7 +835,7 @@ export function subscribeToPortalCollections(
             createdByName: String(data.createdByName ?? ''),
             visitorName: String(data.visitorName ?? ''),
             phone: typeof data.phone === 'string' ? data.phone : undefined,
-            plate: typeof data.plate === 'string' ? data.plate : undefined,
+            plate: typeof data.plate === 'string' && data.plate ? data.plate : undefined,
             companions: Number(data.companions ?? 0),
             accessType: (data.accessType as VisitPass['accessType']) ?? 'single',
             validFrom: String(data.validFrom ?? '2026-11-09'),

@@ -25,12 +25,11 @@ export function PrivacyView({ onBack }: PrivacyViewProps) {
         <h2 className="font-heading text-xl font-semibold text-ink">¿Qué datos usamos?</h2>
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            De vecinos: nombre, correo, teléfono, casa a la que pertenecen y comprobantes
+            De vecinos: nombre, teléfono, placas vehiculares, casa a la que pertenecen y comprobantes
             de pago de cuotas.
           </li>
           <li>
-            De visitantes: nombre del responsable, teléfono (opcional), placa del vehículo y
-            número de acompañantes.
+            De visitantes: nombre del responsable, teléfono (opcional), placa del vehículo (opcional) y número de acompañantes.
           </li>
           <li>Reportes: descripción, ubicación y fotos que el vecino decide subir.</li>
         </ul>

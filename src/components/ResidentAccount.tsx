@@ -59,10 +59,7 @@ export function ResidentAccount({
             </span>
             <span className="text-lg font-semibold text-ink">{user.name}</span>
           </div>
-          <span className="text-sm text-stone">
-            {user.email}
-            {user.phone ? ` · Tel. ${user.phone}` : ''}
-          </span>
+          {user.phone && <span className="text-sm text-stone">Tel. {user.phone}</span>}
           {house && <span className="text-sm text-stone">{formatHouseLabel(house)}</span>}
         </section>
 
@@ -84,10 +81,7 @@ export function ResidentAccount({
               <span className="text-xs text-ink-soft">Titular: {user.name}</span>
               {firstVehicle && (
                 <span className="font-mono text-xs text-stone">
-                  {firstVehicle.code}
-                  {formatVehicleSummary(firstVehicle)
-                    ? ` · ${formatVehicleSummary(firstVehicle)}`
-                    : ''}
+                  {formatVehicleSummary(firstVehicle)} · {firstVehicle.code}
                 </span>
               )}
               <span className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-ink-soft">

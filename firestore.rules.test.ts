@@ -65,3 +65,19 @@ test('Public /qrPasses split collection forbids public list scraping and restric
   assert.match(block, /allow update:[\s\S]*isValidQrPass\(incoming\(\)\)[\s\S]*isAdmin\(\)/);
   assert.match(block, /allow delete:[\s\S]*isAdmin\(\)/);
 });
+
+test('Resident schema omits email while QrPass and Visit schemas allow optional plate', () => {
+  const residentFn = rules.match(/function isValidResident\(data\)[\s\S]*?\n    \}/);
+  assert.ok(residentFn, 'isValidResident must exist');
+  assert.doesNotMatch(residentFn[0], /'email'/);
+
+  const qrFn = rules.match(/function isValidQrPass\(data\)[\s\S]*?\n    \}/);
+  assert.ok(qrFn, 'isValidQrPass must exist');
+  assert.match(qrFn[0], /'plate'/);
+  assert.match(qrFn[0], /isValidOptionalString\(data, 'plate', 32\)/);
+
+  const visitFn = rules.match(/function isValidVisit\(data\)[\s\S]*?\n    \}/);
+  assert.ok(visitFn, 'isValidVisit must exist');
+  assert.match(visitFn[0], /'plate'/);
+  assert.match(visitFn[0], /isValidOptionalString\(data, 'plate', 32\)/);
+});

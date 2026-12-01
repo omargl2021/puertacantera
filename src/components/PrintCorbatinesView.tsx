@@ -66,12 +66,11 @@ export function PrintCorbatinesView({
       const searchable = [
         user.residentKey,
         user.name,
-        user.email,
         user.phone ?? '',
         house ? formatHouseLabel(house) : '',
         vehicle.label,
-        vehicle.code,
         vehicle.plate ?? '',
+        vehicle.code,
       ]
         .join(' ')
         .toLowerCase();
@@ -213,10 +212,10 @@ export function PrintCorbatinesView({
               <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-stone" />
               <input
                 type="search"
-                aria-label="Buscar corbatín por clave, residente, casa o placa"
+                aria-label="Buscar corbatín por clave, residente, placa o dirección"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Buscar por clave (RES001), residente, dirección o placa..."
+                placeholder="Buscar por clave (RES001), residente, placa o dirección..."
                 className="h-11 w-full rounded-xl border border-input bg-sand/45 pr-3.5 pl-10 text-sm font-medium text-ink outline-none placeholder:text-stone/60 focus-visible:border-cantera focus-visible:bg-white"
               />
             </div>
@@ -311,7 +310,6 @@ export function PrintCorbatinesView({
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {filteredItems.map((item) => {
               const selected = activeSelectionSet.has(item.id);
-              const specs = formatVehicleSummary(item.vehicle);
               const scanData = createScannedResidentData(item.user, item.vehicle, item.house);
               return (
                 <article
@@ -365,8 +363,7 @@ export function PrintCorbatinesView({
                   <div className="flex flex-col gap-0.5 rounded-xl bg-sand/70 px-3 py-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
                       <Car className="size-3.5 shrink-0 text-cantera" />
-                      {item.vehicle.label}
-                      {specs ? ` · ${specs}` : ''}
+                      {formatVehicleSummary(item.vehicle)}
                     </span>
                     <span className="font-mono text-[11px] text-stone">{item.vehicle.code}</span>
                   </div>

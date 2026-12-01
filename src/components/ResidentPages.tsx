@@ -655,18 +655,6 @@ export function ResidentVisits({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="v-plate" className="text-sm font-semibold text-ink">
-                Placas <span className="font-normal text-stone">(opc.)</span>
-              </label>
-              <input
-                id="v-plate"
-                value={plate}
-                onChange={(e) => setPlate(e.target.value)}
-                placeholder="MCH-410-B"
-                className="h-12 w-full rounded-[10px] border border-input bg-white px-3 text-base font-medium uppercase outline-none placeholder:text-stone/60 focus-visible:border-cantera"
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
               <label htmlFor="v-phone" className="text-sm font-semibold text-ink">
                 Teléfono <span className="font-normal text-stone">(opc.)</span>
               </label>
@@ -676,6 +664,20 @@ export function ResidentVisits({
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="443 000 0000"
                 className="h-12 w-full rounded-[10px] border border-input bg-white px-3 text-base font-medium outline-none placeholder:text-stone/60 focus-visible:border-cantera"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="v-plate" className="text-sm font-semibold text-ink">
+                Placas <span className="font-normal text-stone">(opc.)</span>
+              </label>
+              <input
+                id="v-plate"
+                value={plate}
+                onChange={(e) => setPlate(e.target.value.toUpperCase())}
+                placeholder="Ej. QRO-123-A"
+                maxLength={24}
+                className="h-12 w-full rounded-[10px] border border-input bg-white px-3 font-mono text-base font-medium uppercase outline-none placeholder:font-sans placeholder:normal-case placeholder:text-stone/60 focus-visible:border-cantera"
               />
             </div>
           </div>
@@ -714,10 +716,8 @@ export function ResidentVisits({
                       {pass.accessType === 'single' ? 'Una entrada' : 'Múltiples entradas'} ·{' '}
                       {formatShortDateEs(pass.validFrom, false)} al{' '}
                       {formatShortDateEs(pass.validUntil, false)}
+                      {pass.plate ? ` · Placa ${pass.plate}` : ''}
                     </p>
-                    {pass.plate && (
-                      <p className="mt-0.5 font-mono text-xs text-stone">{pass.plate}</p>
-                    )}
                   </div>
                   <span
                     className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${

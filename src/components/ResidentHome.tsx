@@ -51,14 +51,6 @@ interface ResidentHomeProps {
   onNotify: (message: string) => void;
 }
 
-function resizeVehicleDrafts(
-  prev: VehicleDetailsInput[],
-  count: number,
-): VehicleDetailsInput[] {
-  const safe = Math.max(0, Math.min(10, Math.floor(Number.isFinite(count) ? count : 0)));
-  return Array.from({ length: safe }, (_, idx) => prev[idx] ?? { plate: '' });
-}
-
 export function ResidentHome({
   db,
   user,
@@ -101,24 +93,24 @@ export function ResidentHome({
     const searchable = [
       candidate.residentKey,
       candidate.name,
-      candidate.email,
       candidate.phone ?? '',
       candidateHouse ? formatHouseLabel(candidateHouse) : '',
-      ...candidate.vehicleQrCodes.flatMap((v) => [
-        v.code,
-        v.plate ?? '',
-      ]),
+      ...candidate.vehicleQrCodes.flatMap((v) => [v.code, v.plate ?? '']),
     ]
       .join(' ')
       .toLowerCase();
     return searchable.includes(normalizedConsultQuery);
   });
 
+  const resizeVehicleDrafts = (prev: VehicleDetailsInput[], count: number): VehicleDetailsInput[] => {
+    const safe = Math.max(0, Math.min(10, count));
+    return Array.from({ length: safe }, (_, idx) => prev[idx] ?? { plate: '' });
+  };
+
   const openAddResidentModal = () => {
     setResError(null);
     setCreatedResident(null);
     setResStreet((prev) => prev || RESIDENTIAL_STREETS[0]);
-    setResVehicles((prev) => resizeVehicleDrafts(prev, Number(resCarCount) || 0));
     setShowAddResident(true);
   };
 
@@ -129,13 +121,9 @@ export function ResidentHome({
     if (resError) setResError(null);
   };
 
-  const handleVehicleFieldChange = (
-    idx: number,
-    field: keyof VehicleDetailsInput,
-    value: string,
-  ) => {
+  const handleVehiclePlateChange = (index: number, value: string) => {
     setResVehicles((prev) =>
-      prev.map((item, i) => (i === idx ? { ...item, [field]: value } : item)),
+      prev.map((item, idx) => (idx === index ? { ...item, plate: value.toUpperCase() } : item)),
     );
     if (resError) setResError(null);
   };
@@ -143,9 +131,6 @@ export function ResidentHome({
   const handleAddResidentSubmit = (e: FormEvent) => {
     e.preventDefault();
     const parsedCars = Math.max(0, Math.min(10, Number(resCarCount) || 0));
-    const vehiclesPayload = resizeVehicleDrafts(resVehicles, parsedCars).map((v) => ({
-      plate: v.plate ?? '',
-    }));
     const result = onAddResident({
       name: resName,
       phone: resPhone,
@@ -155,7 +140,7 @@ export function ResidentHome({
       exteriorNumber: resExtNumber,
       interiorNumber: resIntNumber,
       carCount: parsedCars,
-      vehicles: vehiclesPayload,
+      vehicles: resVehicles.slice(0, parsedCars),
     });
     if (result.error) {
       setResError(result.error);
@@ -343,15 +328,8 @@ export function ResidentHome({
                     <p className="mt-1 text-base font-semibold text-ink">
                       Titular: {createdResident.name}
                     </p>
-                    {(createdResident.email || createdResident.phone) && (
-                      <p className="text-xs text-stone">
-                        {[
-                          createdResident.email,
-                          createdResident.phone ? `Tel. ${createdResident.phone}` : '',
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </p>
+                    {createdResident.phone && (
+                      <p className="text-xs text-stone">Tel. {createdResident.phone}</p>
                     )}
                     {createdResidentHouse && (
                       <p className="mt-0.5 text-xs font-medium text-ink-soft">
@@ -367,7 +345,6 @@ export function ResidentHome({
                   ) : (
                     <div className="flex flex-col gap-2">
                       {createdResident.vehicleQrCodes.map((v) => {
-                        const specs = formatVehicleSummary(v);
                         const qrUrl = buildVehicleScanUrl(
                           createdResident,
                           v,
@@ -394,13 +371,8 @@ export function ResidentHome({
                             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                               <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink">
                                 <Car className="size-3.5 shrink-0 text-cantera" />
-                                {v.label} · {createdResident.name}
+                                {formatVehicleSummary(v)} · {createdResident.name}
                               </span>
-                              {specs && (
-                                <span className="truncate text-xs font-medium text-ink-soft">
-                                  {specs}
-                                </span>
-                              )}
                               <span className="truncate text-[11px] text-stone">
                                 {createdResidentHouse
                                   ? formatHouseLabel(createdResidentHouse)
@@ -553,47 +525,32 @@ export function ResidentHome({
                   </div>
                 )}
 
-                {/* Per-vehicle plate when carCount >= 1 */}
                 {resVehicles.length > 0 && (
-                  <div className="flex flex-col gap-2.5 pt-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-semibold text-ink">
-                        {resVehicles.length === 1
-                          ? 'Datos del automóvil'
-                          : `Datos de los automóviles (${resVehicles.length})`}
-                      </span>
-                      <span className="text-xs text-stone">Placa</span>
-                    </div>
-
-                    {resVehicles.map((vehicle, idx) => (
-                      <div
-                        key={idx}
-                        className="flex flex-col gap-2.5 rounded-2xl border border-line bg-sand/60 p-3.5"
-                      >
-                        <div className="flex items-center gap-1.5 text-xs font-semibold tracking-[0.06em] text-cantera uppercase">
-                          <Car className="size-3.5" />
-                          Automóvil {idx + 1}
-                        </div>
-                        <div className="flex flex-col gap-1">
+                  <div className="flex flex-col gap-2 rounded-2xl border border-line bg-sand/45 p-3">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-[0.06em] text-stone uppercase">
+                      <Car className="size-3.5 text-cantera" />
+                      Placas por automóvil
+                    </span>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                      {resVehicles.map((veh, idx) => (
+                        <div key={idx} className="flex flex-col gap-1">
                           <label
-                            htmlFor={`home-car-${idx}-plate`}
-                            className="text-xs font-semibold text-ink-soft"
+                            htmlFor={`home-res-plate-${idx}`}
+                            className="text-xs font-semibold text-ink"
                           >
-                            Placa
+                            Auto {idx + 1} · Placa
                           </label>
                           <input
-                            id={`home-car-${idx}-plate`}
-                            required
-                            value={vehicle.plate ?? ''}
-                            onChange={(e) =>
-                              handleVehicleFieldChange(idx, 'plate', e.target.value.toUpperCase())
-                            }
-                            placeholder="ABC-123-A"
-                            className="h-10 w-full rounded-lg border border-input bg-white px-2.5 font-mono text-sm font-medium uppercase text-ink outline-none placeholder:font-sans placeholder:normal-case placeholder:text-stone/60 focus-visible:border-cantera"
+                            id={`home-res-plate-${idx}`}
+                            value={veh.plate ?? ''}
+                            onChange={(e) => handleVehiclePlateChange(idx, e.target.value)}
+                            placeholder="Ej. QRO-123-A"
+                            maxLength={24}
+                            className="h-10 w-full rounded-xl border border-input bg-white px-3 font-mono text-sm font-medium uppercase outline-none placeholder:font-sans placeholder:normal-case placeholder:text-stone/60 focus-visible:border-cantera"
                           />
                         </div>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
                 )}
 
@@ -642,7 +599,7 @@ export function ResidentHome({
                   Consultar residente
                 </h2>
                 <p className="mt-0.5 text-xs text-stone">
-                  Busca, modifica o elimina registros por clave (RES001), nombre, correo, dirección o placa.
+                  Busca, modifica o elimina registros por clave (RES001), nombre, placa o dirección.
                 </p>
               </div>
               <button
@@ -662,7 +619,7 @@ export function ResidentHome({
                 aria-label="Buscar residente"
                 value={consultQuery}
                 onChange={(e) => setConsultQuery(e.target.value)}
-                placeholder="Ej. RES001, Daniel Cruz, Av. Cantera o placa..."
+                placeholder="Ej. RES001, Daniel Cruz, GTO-412-A o Av. Cantera..."
                 className="h-11 w-full rounded-xl border border-input bg-sand/50 pr-3.5 pl-10 text-sm font-medium text-ink outline-none placeholder:text-stone/60 focus-visible:border-cantera focus-visible:bg-white"
               />
             </div>
@@ -692,11 +649,9 @@ export function ResidentHome({
                             </span>
                             <span className="text-sm font-semibold text-ink">{resident.name}</span>
                           </div>
-                          {(resident.email || resident.phone) && (
+                          {resident.phone && (
                             <span className="truncate text-xs text-stone">
-                              {[resident.email, resident.phone ? `Tel. ${resident.phone}` : '']
-                                .filter(Boolean)
-                                .join(' · ')}
+                              Tel. {resident.phone}
                             </span>
                           )}
                           <span className="text-xs font-medium text-ink-soft">
@@ -715,26 +670,20 @@ export function ResidentHome({
 
                       {resident.vehicleQrCodes.length > 0 && (
                         <div className="flex flex-col gap-1.5 border-t border-line/80 pt-2">
-                          {resident.vehicleQrCodes.map((v) => {
-                            const specs = formatVehicleSummary(v);
-                            return (
-                              <div
-                                key={v.code}
-                                className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-xs"
-                              >
-                                <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-medium text-ink">
-                                  <Car className="size-3.5 shrink-0 text-cantera" />
-                                  <span className="truncate">
-                                    {v.label}
-                                    {specs ? ` · ${specs}` : ''}
-                                  </span>
-                                </span>
-                                <span className="shrink-0 font-mono text-[11px] text-stone">
-                                  {v.code}
-                                </span>
-                              </div>
-                            );
-                          })}
+                          {resident.vehicleQrCodes.map((v) => (
+                            <div
+                              key={v.code}
+                              className="flex items-center justify-between gap-2 rounded-lg bg-white px-2.5 py-1.5 text-xs"
+                            >
+                              <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-medium text-ink">
+                                <Car className="size-3.5 shrink-0 text-cantera" />
+                                <span className="truncate">{formatVehicleSummary(v)}</span>
+                              </span>
+                              <span className="shrink-0 font-mono text-[11px] text-stone">
+                                {v.code}
+                              </span>
+                            </div>
+                          ))}
                         </div>
                       )}
 

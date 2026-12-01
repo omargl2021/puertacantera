@@ -33,30 +33,29 @@
     },
     "Resident": {
       "title": "Resident",
-      "description": "Resident account profile with PII (email, phone) and registered plate-only automobile QR codes.",
+      "description": "Resident account profile with phone and registered automobile plates/QR codes.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "residentKey": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^RES[0-9]+$" },
         "username": { "type": "string", "minLength": 2, "maxLength": 64 },
         "name": { "type": "string", "minLength": 2, "maxLength": 120 },
-        "email": { "type": "string", "maxLength": 160 },
         "phone": { "type": "string", "maxLength": 32 },
         "role": { "type": "string", "enum": ["resident", "treasurer", "admin", "guard"] },
         "houseId": { "type": "string", "maxLength": 128 },
         "active": { "type": "boolean" },
         "qrCode": { "type": "string", "maxLength": 64 },
         "carCount": { "type": "number" },
-        "vehicleQrCodes": { "type": "array", "description": "Up to 10 registered automobiles with QR code and plate." },
+        "vehicleQrCodes": { "type": "array", "description": "Up to 10 registered automobiles with optional plate and QR code." },
         "ownerUid": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "residentKey", "username", "name", "email", "role", "active", "qrCode", "carCount", "vehicleQrCodes", "ownerUid", "createdAt", "updatedAt"]
+      "required": ["id", "residentKey", "username", "name", "role", "active", "qrCode", "carCount", "vehicleQrCodes", "ownerUid", "createdAt", "updatedAt"]
     },
     "QrPassPublic": {
       "title": "QrPassPublic",
-      "description": "Single-document public verification card for a scanned corbatín QR pass (no email PII, never listable publicly).",
+      "description": "Single-document public verification card for a scanned corbatín QR pass (never listable publicly).",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 4, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },

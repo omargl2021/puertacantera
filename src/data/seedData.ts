@@ -22,7 +22,6 @@ export const SEED_DATABASE: PortalDatabase = {
       residentKey: 'RES001',
       username: 'ADMON',
       name: 'ADMON',
-      email: 'admon@puertacantera.com',
       role: 'admin',
       houseId: null,
       active: true,
@@ -33,9 +32,8 @@ export const SEED_DATABASE: PortalDatabase = {
     {
       id: 'd1f075f4-52c5-45a8-a397-7eebac71f55c',
       residentKey: 'RES002',
-      username: 'daniel@appmrl.mx',
+      username: 'RES002',
       name: 'Daniel Cruz',
-      email: 'daniel@appmrl.mx',
       phone: '442 555 0138',
       role: 'resident',
       houseId: '2c1c8762-4128-41eb-9df8-1cf5c4d31506',
@@ -125,7 +123,7 @@ export const SEED_DATABASE: PortalDatabase = {
       actorName: 'Daniel Cruz',
       action: 'Invitó a un usuario',
       timestampLabel: '19 nov 2026, 20:14',
-      afterSummary: 'email: admin@puertacantera.com · houseId: null',
+      afterSummary: 'clave: RES001 · houseId: null',
     },
     {
       id: '8',

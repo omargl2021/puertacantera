@@ -73,13 +73,12 @@ service cloud.firestore {
     }
 
     function isValidResident(data) {
-      return data.keys().hasAll(['id', 'residentKey', 'username', 'name', 'email', 'role', 'active', 'qrCode', 'carCount', 'vehicleQrCodes', 'ownerUid', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'residentKey', 'username', 'name', 'email', 'phone', 'role', 'houseId', 'active', 'qrCode', 'carCount', 'vehicleQrCodes', 'ownerUid', 'createdAt', 'updatedAt'])
+      return data.keys().hasAll(['id', 'residentKey', 'username', 'name', 'role', 'active', 'qrCode', 'carCount', 'vehicleQrCodes', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'residentKey', 'username', 'name', 'phone', 'role', 'houseId', 'active', 'qrCode', 'carCount', 'vehicleQrCodes', 'ownerUid', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && data.residentKey is string && data.residentKey.size() >= 4 && data.residentKey.size() <= 20 && data.residentKey.matches('^RES[0-9]+$')
         && data.username is string && data.username.size() >= 2 && data.username.size() <= 64
         && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
-        && data.email is string && data.email.size() <= 160
         && isValidOptionalString(data, 'phone', 32)
         && data.role in ['resident', 'treasurer', 'admin', 'guard']
         && (!('houseId' in data) || data.houseId == null || (data.houseId is string && data.houseId.size() <= 128))

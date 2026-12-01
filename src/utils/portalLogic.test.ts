@@ -49,11 +49,11 @@ test('formatMxnWhole and formatShortDateEs match Puerta Cantera Spanish formatti
   assert.equal(formatShortDateEs('2026-11-16', false), '16 nov');
 });
 
-test('validateLoginInput accepts usernames and emails and rejects empty/short inputs', () => {
+test('validateLoginInput accepts usernames and resident keys and rejects empty/short inputs', () => {
   assert.ok(validateLoginInput('a', 'puerta123'));
   assert.ok(validateLoginInput('ADMON', '12'));
   assert.equal(validateLoginInput('ADMON', 'puerta123'), null);
-  assert.equal(validateLoginInput('daniel@appmrl.mx', 'cantera2026'), null);
+  assert.equal(validateLoginInput('RES002', 'cantera2026'), null);
 });
 
 test('computeHouseBalance starts De Las Flores #389 with 1 month owed ($400) and settles after approved payment', () => {
@@ -191,7 +191,7 @@ test('visit pass lifecycle (create, check-in, cancel) and deterministic QR matri
     SEED_DATABASE,
     {
       visitorName: 'Laura Méndez',
-      plate: 'MCH-410-B',
+      plate: 'qro-777-z',
       companions: 1,
       accessType: 'single',
       validFrom: '2026-11-21',
@@ -201,6 +201,7 @@ test('visit pass lifecycle (create, check-in, cancel) and deterministic QR matri
   );
   assert.equal(res.error, undefined);
   assert.ok(res.pass);
+  assert.equal(res.pass.plate, 'QRO-777-Z');
 
   const checked = checkInVisitPass(res.db, res.pass.id, 'Caseta norte', '2026-11-21T14:20:00');
   const updatedPass = checked.passes.find((p) => p.id === res.pass!.id);
@@ -230,11 +231,11 @@ test('addHouse (Número Interior), inviteUser (QR personal + QR por auto), updat
   const inv = inviteUser(
     added.db,
     {
-      email: 'vecino@ejemplo.com',
       name: 'Carlos Hernández',
       role: 'resident',
       houseId: added.house!.id,
       carCount: 3,
+      vehicles: [{ plate: 'QRO-101-A' }, { plate: 'QRO-102-B' }, { plate: '' }],
     },
     'Admin',
   );
@@ -244,11 +245,14 @@ test('addHouse (Número Interior), inviteUser (QR personal + QR por auto), updat
   assert.equal(inv.user?.vehicleQrCodes.length, 3);
   assert.equal(inv.user?.qrCode, inv.user?.vehicleQrCodes[0].code);
   assert.equal(inv.user?.vehicleQrCodes[0].label, 'Auto 1');
+  assert.equal(inv.user?.vehicleQrCodes[0].plate, 'QRO-101-A');
   assert.equal(inv.user?.vehicleQrCodes[2].label, 'Auto 3');
+  assert.equal(inv.user?.vehicleQrCodes[2].plate, undefined);
   assert.equal(new Set(inv.user?.vehicleQrCodes.map((v) => v.code)).size, 3);
   const payload = buildVehicleQrPayload(inv.user!, inv.user!.vehicleQrCodes[0], added.house);
   assert.ok(payload.includes('TITULAR:Carlos Hernández'));
   assert.ok(payload.includes('CASA:De Los Robles #104 Int. 2B'));
+  assert.ok(payload.includes('PLACA:QRO-101-A'));
 
   const firstCarCode = inv.user!.vehicleQrCodes[0].code;
 
@@ -261,8 +265,9 @@ test('addHouse (Número Interior), inviteUser (QR personal + QR por auto), updat
   assert.equal(updatedCars.error, undefined);
   const editedUser = updatedCars.db.users.find((u) => u.id === inv.user!.id);
   assert.equal(editedUser?.vehicleQrCodes.length, 4);
-  // Preserves existing car QR codes when adding another automobile
+  // Preserves existing car QR codes and plates when adding another automobile
   assert.equal(editedUser?.vehicleQrCodes[0].code, firstCarCode);
+  assert.equal(editedUser?.vehicleQrCodes[0].plate, 'QRO-101-A');
 
   const balancesCsv = buildBalancesCsv(updatedCars.db);
   assert.ok(balancesCsv.includes('De Las Flores #389'));
@@ -301,28 +306,10 @@ test('validateReceiptImageFile enforces image formats and 5 MB size limit', () =
   );
 });
 
-test('inviteUser stores phone and per-car plate and rejects incomplete vehicle plate', () => {
-  const incomplete = inviteUser(
-    SEED_DATABASE,
-    {
-      email: 'auto-incompleto@correo.com',
-      name: 'Luis Pérez',
-      phone: '442 555 1234',
-      role: 'resident',
-      houseId: null,
-      street: 'Av. Cantera',
-      exteriorNumber: '205',
-      carCount: 2,
-      vehicles: [{ plate: 'qro-123-a' }, { plate: '' }],
-    },
-    'Admin',
-  );
-  assert.ok(incomplete.error?.includes('Automóvil 2'));
-
+test('inviteUser stores phone, plates, and generates per-car QR codes based on carCount', () => {
   const valid = inviteUser(
     SEED_DATABASE,
     {
-      email: 'autos-completos@correo.com',
       name: 'Luis Pérez',
       phone: '442 555 1234',
       role: 'resident',
@@ -330,7 +317,7 @@ test('inviteUser stores phone and per-car plate and rejects incomplete vehicle p
       street: 'Av. Cantera',
       exteriorNumber: '205',
       carCount: 2,
-      vehicles: [{ plate: 'qro-123-a' }, { plate: 'qro-456-b' }],
+      vehicles: [{ plate: 'ukl-205-a' }, { plate: 'ukl-206-b' }],
     },
     'Admin',
   );
@@ -338,15 +325,17 @@ test('inviteUser stores phone and per-car plate and rejects incomplete vehicle p
   assert.equal(valid.user?.residentKey, 'RES003');
   assert.equal(valid.user?.phone, '442 555 1234');
   assert.equal(valid.user?.vehicleQrCodes.length, 2);
-  assert.equal(valid.user?.vehicleQrCodes[0].plate, 'QRO-123-A');
-  assert.equal(valid.user?.vehicleQrCodes[1].plate, 'QRO-456-B');
+  assert.equal(valid.user?.vehicleQrCodes[0].label, 'Auto 1');
+  assert.equal(valid.user?.vehicleQrCodes[0].plate, 'UKL-205-A');
+  assert.equal(valid.user?.vehicleQrCodes[1].label, 'Auto 2');
+  assert.equal(valid.user?.vehicleQrCodes[1].plate, 'UKL-206-B');
 });
 
 test('role limits enforce maximum 1 treasurer and maximum 5 mesa directiva (admin)', () => {
   // Seed has 1 active admin (ADMON) and 1 active resident (Daniel Cruz) and 0 treasurers
   const t1 = inviteUser(
     SEED_DATABASE,
-    { email: 'tesorero1@correo.com', role: 'treasurer', houseId: null, carCount: 0 },
+    { name: 'Tesorero Uno', role: 'treasurer', houseId: null, carCount: 0 },
     'ADMON',
   );
   assert.equal(t1.error, undefined);
@@ -354,7 +343,7 @@ test('role limits enforce maximum 1 treasurer and maximum 5 mesa directiva (admi
   // Second treasurer must be rejected
   const t2 = inviteUser(
     t1.db,
-    { email: 'tesorero2@correo.com', role: 'treasurer', houseId: null, carCount: 0 },
+    { name: 'Tesorero Dos', role: 'treasurer', houseId: null, carCount: 0 },
     'ADMON',
   );
   assert.ok(t2.error?.includes('Tesorería'));
@@ -382,7 +371,7 @@ test('role limits enforce maximum 1 treasurer and maximum 5 mesa directiva (admi
   for (let i = 2; i <= 5; i += 1) {
     const res = inviteUser(
       currentDb,
-      { email: `mesa${i}@correo.com`, role: 'admin', houseId: null, carCount: 0 },
+      { name: `Mesa Directiva ${i}`, role: 'admin', houseId: null, carCount: 0 },
       'ADMON',
     );
     assert.equal(res.error, undefined);
@@ -392,7 +381,7 @@ test('role limits enforce maximum 1 treasurer and maximum 5 mesa directiva (admi
   // 6th admin must be rejected
   const admin6 = inviteUser(
     currentDb,
-    { email: 'mesa6@correo.com', role: 'admin', houseId: null, carCount: 0 },
+    { name: 'Mesa Directiva 6', role: 'admin', houseId: null, carCount: 0 },
     'ADMON',
   );
   assert.ok(admin6.error?.includes('Mesa directiva'));
@@ -407,13 +396,13 @@ test('role limits enforce maximum 1 treasurer and maximum 5 mesa directiva (admi
   assert.equal(deactivated.error, undefined);
   const replacementAdmin = inviteUser(
     deactivated.db,
-    { email: 'mesa6-nuevo@correo.com', role: 'admin', houseId: null, carCount: 0 },
+    { name: 'Mesa Directiva Nueva', role: 'admin', houseId: null, carCount: 0 },
     'ADMON',
   );
   assert.equal(replacementAdmin.error, undefined);
 });
 
-test('inviteUser enforces unique house addresses, names, emails, vehicle plates and generates consecutive RES001 keys', () => {
+test('inviteUser enforces unique house addresses, names, plates and generates consecutive RES001 keys', () => {
   // Empty user list starts at RES001; seed has RES001 and RES002 so next is RES003
   assert.equal(generateNextResidentKey([]), 'RES001');
   assert.equal(generateNextResidentKey(SEED_DATABASE.users), 'RES003');
@@ -421,7 +410,6 @@ test('inviteUser enforces unique house addresses, names, emails, vehicle plates 
   const missingExt = inviteUser(
     SEED_DATABASE,
     {
-      email: 'sin-ext@correo.com',
       name: 'Sin Exterior',
       role: 'resident',
       houseId: null,
@@ -434,31 +422,9 @@ test('inviteUser enforces unique house addresses, names, emails, vehicle plates 
   );
   assert.ok(missingExt.error?.includes('Número ext'));
 
-  // Duplicate vehicle plate within the same registration is rejected
-  const dupBatchPlate = inviteUser(
-    SEED_DATABASE,
-    {
-      email: 'dup-batch@correo.com',
-      name: 'Elena Soto',
-      role: 'resident',
-      houseId: null,
-      street: 'Calle Girasol',
-      exteriorNumber: '120',
-      interiorNumber: '4B',
-      carCount: 2,
-      vehicles: [
-        { plate: 'QRO-777-A' },
-        { plate: 'qro 777 a' },
-      ],
-    },
-    'Admin',
-  );
-  assert.ok(dupBatchPlate.error?.includes('repetida'));
-
   const first = inviteUser(
     SEED_DATABASE,
     {
-      email: 'girasol1@correo.com',
       name: 'Elena Soto',
       role: 'resident',
       houseId: null,
@@ -466,7 +432,7 @@ test('inviteUser enforces unique house addresses, names, emails, vehicle plates 
       exteriorNumber: '120',
       interiorNumber: '4B',
       carCount: 1,
-      vehicles: [{ plate: 'QRO-777-A' }],
+      vehicles: [{ plate: 'QRO-555-E' }],
     },
     'Admin',
   );
@@ -482,7 +448,6 @@ test('inviteUser enforces unique house addresses, names, emails, vehicle plates 
   const dupAddress = inviteUser(
     first.db,
     {
-      email: 'girasol2@correo.com',
       name: 'Marco Soto',
       role: 'resident',
       houseId: null,
@@ -499,7 +464,6 @@ test('inviteUser enforces unique house addresses, names, emails, vehicle plates 
   const dupHouseId = inviteUser(
     first.db,
     {
-      email: 'girasol3@correo.com',
       name: 'Sofía Ruiz',
       role: 'resident',
       houseId: createdHouse!.id,
@@ -513,7 +477,6 @@ test('inviteUser enforces unique house addresses, names, emails, vehicle plates 
   const dupName = inviteUser(
     first.db,
     {
-      email: 'otro-correo@correo.com',
       name: '  elena   soto ',
       role: 'resident',
       houseId: null,
@@ -525,51 +488,33 @@ test('inviteUser enforces unique house addresses, names, emails, vehicle plates 
   );
   assert.ok(dupName.error?.includes('nombre'));
 
-  // Duplicate email is rejected
-  const dupEmail = inviteUser(
+  // Duplicate plate across residents is rejected
+  const dupPlate = inviteUser(
     first.db,
     {
-      email: 'GIRASOL1@correo.com',
-      name: 'Pedro Luna',
-      role: 'resident',
-      houseId: null,
-      street: 'Calle Violeta',
-      exteriorNumber: '16',
-      carCount: 0,
-    },
-    'Admin',
-  );
-  assert.ok(dupEmail.error?.includes('correo'));
-
-  // Duplicate vehicle plate across different residents is rejected
-  const dupPlateAcross = inviteUser(
-    first.db,
-    {
-      email: 'pedro@correo.com',
       name: 'Pedro Luna',
       role: 'resident',
       houseId: null,
       street: 'Calle Violeta',
       exteriorNumber: '16',
       carCount: 1,
-      vehicles: [{ plate: 'qro-777-a' }],
+      vehicles: [{ plate: 'qro 555 e' }],
     },
     'Admin',
   );
-  assert.ok(dupPlateAcross.error?.includes('placa'));
+  assert.ok(dupPlate.error?.includes('placa'));
 
   // Valid second resident gets consecutive RES004 key
   const second = inviteUser(
     first.db,
     {
-      email: 'pedro@correo.com',
       name: 'Pedro Luna',
       role: 'resident',
       houseId: null,
       street: 'Calle Violeta',
       exteriorNumber: '16',
       carCount: 1,
-      vehicles: [{ plate: 'QRO-888-B' }],
+      vehicles: [{ plate: 'QRO-888-P' }],
     },
     'Admin',
   );
@@ -577,6 +522,9 @@ test('inviteUser enforces unique house addresses, names, emails, vehicle plates 
   assert.equal(second.user?.residentKey, 'RES004');
   assert.ok(
     buildVehicleQrPayload(second.user!, second.user!.vehicleQrCodes[0]).includes('CLAVE:RES004'),
+  );
+  assert.ok(
+    buildVehicleQrPayload(second.user!, second.user!.vehicleQrCodes[0]).includes('PLACA:QRO-888-P'),
   );
 
   // Editing a house to collide with an existing address is rejected
@@ -613,6 +561,7 @@ test('QR scan URL round-trips resident details and getAllCorbatines / chunkCorba
   assert.equal(parsedWithDb.residentKey, 'RES002');
   assert.equal(parsedWithDb.name, 'Daniel Cruz');
   assert.equal(parsedWithDb.code, car1.code);
+  assert.equal(parsedWithDb.plate, 'GTO-412-A');
   assert.equal(parsedWithDb.houseLabel, 'De Las Flores #389');
 
   // 2) Parsing without local DB (external phone scan) still reconstructs full resident info from URL
@@ -620,6 +569,7 @@ test('QR scan URL round-trips resident details and getAllCorbatines / chunkCorba
   assert.ok(parsedStandalone);
   assert.equal(parsedStandalone.residentKey, 'RES002');
   assert.equal(parsedStandalone.name, 'Daniel Cruz');
+  assert.equal(parsedStandalone.plate, 'GTO-412-A');
   assert.equal(parsedStandalone.houseLabel, 'De Las Flores #389');
 
   // Corbatín catalog + 1 or 4 per sheet chunking
@@ -632,17 +582,12 @@ test('QR scan URL round-trips resident details and getAllCorbatines / chunkCorba
   const added = inviteUser(
     SEED_DATABASE,
     {
-      email: 'corbatin5@correo.com',
       name: 'Valeria Ruiz',
       role: 'resident',
       houseId: null,
       street: 'Av. Cantera',
       exteriorNumber: '55',
       carCount: 2,
-      vehicles: [
-        { plate: 'QRO-101-X' },
-        { plate: 'QRO-102-Y' },
-      ],
     },
     'Admin',
   );
@@ -660,7 +605,7 @@ test('QR scan URL round-trips resident details and getAllCorbatines / chunkCorba
   assert.ok(danielOnlyCorbatines.every((item) => item.user.id === daniel.id));
 });
 
-test('ADMON admin RBAC, resident full update (email + address), and deleteResident lifecycle', () => {
+test('ADMON admin RBAC, resident full update (phone, plates, address), and deleteResident lifecycle', () => {
   const admin = findUserByIdentifier(SEED_DATABASE.users, 'ADMON');
   const daniel = findUserByIdentifier(SEED_DATABASE.users, 'RES002');
   assert.ok(admin);
@@ -676,23 +621,24 @@ test('ADMON admin RBAC, resident full update (email + address), and deleteReside
   const cannotDemoteAdmin = updateUserAccess(SEED_DATABASE, admin.id, { role: 'resident' }, 'ADMON');
   assert.ok(cannotDemoteAdmin.error?.includes('ADMON'));
 
-  // Update Daniel's email, phone, and address
+  // Update Daniel's phone, plates, and address
   const updated = updateUserAccess(
     SEED_DATABASE,
     daniel.id,
     {
-      email: 'daniel.nuevo@appmrl.mx',
       phone: '442 999 8888',
       street: 'Av. Cantera',
       exteriorNumber: '450',
       interiorNumber: 'A',
+      vehicles: [{ plate: 'QRO-900-A' }, { plate: 'QRO-901-B' }],
     },
     'ADMON',
   );
   assert.equal(updated.error, undefined);
   const editedDaniel = updated.db.users.find((u) => u.id === daniel.id);
-  assert.equal(editedDaniel?.email, 'daniel.nuevo@appmrl.mx');
   assert.equal(editedDaniel?.phone, '442 999 8888');
+  assert.equal(editedDaniel?.vehicleQrCodes[0].plate, 'QRO-900-A');
+  assert.equal(editedDaniel?.vehicleQrCodes[1].plate, 'QRO-901-B');
   const editedHouse = updated.db.houses.find((h) => h.id === editedDaniel?.houseId);
   assert.equal(editedHouse?.street, 'Av. Cantera');
   assert.equal(editedHouse?.number, '450');
@@ -702,7 +648,6 @@ test('ADMON admin RBAC, resident full update (email + address), and deleteReside
   const temp = inviteUser(
     updated.db,
     {
-      email: 'temporal@correo.com',
       name: 'Sofía Temporal',
       phone: '442 111 2222',
       role: 'resident',
@@ -710,7 +655,6 @@ test('ADMON admin RBAC, resident full update (email + address), and deleteReside
       street: 'Calle Flor de Loto',
       exteriorNumber: '77',
       carCount: 1,
-      vehicles: [{ plate: 'QRO-999-Z' }],
     },
     'ADMON',
   );
@@ -725,7 +669,7 @@ test('ADMON admin RBAC, resident full update (email + address), and deleteReside
   assert.equal(deleted.db.auditLog[0].action, 'Eliminó un residente');
 });
 
-test('inviteUser supports streamlined resident creation without email and with plate-only vehicles', () => {
+test('inviteUser supports streamlined resident creation with optional plate and automatic QR generation', () => {
   const created = inviteUser(
     SEED_DATABASE,
     {
@@ -736,70 +680,85 @@ test('inviteUser supports streamlined resident creation without email and with p
       street: 'Calle Girasol',
       exteriorNumber: '88',
       carCount: 1,
-      vehicles: [{ plate: 'qro-555-k' }],
+      vehicles: [{ plate: 'QRO-333-R' }],
     },
     'ADMON',
   );
   assert.equal(created.error, undefined);
   assert.equal(created.user?.residentKey, 'RES003');
   assert.equal(created.user?.username, 'RES003');
-  assert.equal(created.user?.email, '');
-  assert.equal(created.user?.vehicleQrCodes[0].plate, 'QRO-555-K');
+  assert.equal(created.user?.vehicleQrCodes.length, 1);
+  assert.equal(created.user?.vehicleQrCodes[0].plate, 'QRO-333-R');
 
-  // Updating phone on a resident with no email succeeds cleanly
+  // Updating phone and adding a second car with plate succeeds cleanly
   const updated = updateUserAccess(
     created.db,
     created.user!.id,
-    { email: '', phone: '442 666 7777', carCount: 1, vehicles: [{ plate: 'QRO-555-K' }] },
+    {
+      phone: '442 666 7777',
+      carCount: 2,
+      vehicles: [{ plate: 'QRO-333-R' }, { plate: 'QRO-444-R' }],
+    },
     'ADMON',
   );
   assert.equal(updated.error, undefined);
   assert.equal(updated.db.users.find((u) => u.id === created.user!.id)?.phone, '442 666 7777');
+  assert.equal(updated.db.users.find((u) => u.id === created.user!.id)?.vehicleQrCodes.length, 2);
+  assert.equal(updated.db.users.find((u) => u.id === created.user!.id)?.vehicleQrCodes[1].plate, 'QRO-444-R');
 });
 
-test('parseCsvText, parseExcelResidentRows, and importResidentsBatch import valid rows and skip duplicates with exact row numbers', () => {
-  // Semicolon CSV (common in Spanish Excel) with quoted multi-plate cell
+test('parseCsvText, parseExcelResidentRows, and importResidentsBatch import valid rows with Placas and skip duplicates with exact row numbers', () => {
+  // Semicolon CSV (common in Spanish Excel) with Autos and Placas columns
   const csv = [
-    'Nombre completo;Teléfono;Calle;Número ext;Num Int;Placas',
-    'Ana Morales;442 123 4567;cantera;205;;"QRO-111-A, QRO-222-B"',
-    'Carlos Mendoza;442 987 6543;Calle Girasol;112;2B;QRO-333-C',
-    'Daniel Cruz;442 000 0000;Calle Violeta;10;;QRO-444-D', // duplicate existing name
-    'Laura Ríos;442 222 3333;Av. Cantera;205;;QRO-555-E', // duplicate address with Ana Morales
-    'Miguel Ángel;442 444 5555;Calle Violeta;88;;qro-111-a', // duplicate plate with Ana Morales
+    'Nombre completo;Teléfono;Calle;Número ext;Num Int;Autos;Placas',
+    'Ana Morales;442 123 4567;cantera;205;;2;QRO-123-A, QRO-456-B',
+    'Carlos Mendoza;442 987 6543;Calle Girasol;112;2B;1;QRO-789-C',
+    'Daniel Cruz;442 000 0000;Calle Violeta;10;;1;QRO-000-Z', // duplicate existing name
+    'Laura Ríos;442 222 3333;Av. Cantera;205;;1;QRO-222-X', // duplicate address with Ana Morales
   ].join('\r\n');
 
   const matrix = parseCsvText(csv);
   const parsed = parseExcelResidentRows(matrix);
   assert.equal(parsed.parseError, undefined);
-  assert.equal(parsed.rows.length, 5);
+  assert.equal(parsed.rows.length, 4);
   assert.equal(parsed.rows[0].street, 'Av. Cantera'); // normalized to official street
-  assert.deepEqual(parsed.rows[0].plates, ['QRO-111-A', 'QRO-222-B']);
+  assert.equal(parsed.rows[0].carCount, 2);
+  assert.deepEqual(
+    parsed.rows[0].vehicles.map((v) => v.plate),
+    ['QRO-123-A', 'QRO-456-B'],
+  );
   assert.equal(parsed.rows[1].interiorNumber, '2B');
+  assert.equal(parsed.rows[1].carCount, 1);
+  assert.deepEqual(
+    parsed.rows[1].vehicles.map((v) => v.plate),
+    ['QRO-789-C'],
+  );
 
   const batch = importResidentsBatch(SEED_DATABASE, parsed.rows, 'ADMON', '2026-11-21T16:00:00');
   assert.equal(batch.added.length, 2);
-  assert.equal(batch.skipped.length, 3);
+  assert.equal(batch.skipped.length, 2);
 
   assert.equal(batch.added[0].residentKey, 'RES003');
   assert.equal(batch.added[0].name, 'Ana Morales');
   assert.equal(batch.added[0].vehicleQrCodes.length, 2);
+  assert.equal(batch.added[0].vehicleQrCodes[0].plate, 'QRO-123-A');
+  assert.equal(batch.added[0].vehicleQrCodes[1].plate, 'QRO-456-B');
   assert.equal(batch.added[1].residentKey, 'RES004');
   assert.equal(batch.added[1].name, 'Carlos Mendoza');
   assert.equal(batch.added[1].vehicleQrCodes.length, 1);
+  assert.equal(batch.added[1].vehicleQrCodes[0].plate, 'QRO-789-C');
 
   assert.equal(batch.skipped[0].rowNumber, 4);
   assert.ok(batch.skipped[0].reason.includes('nombre'));
   assert.equal(batch.skipped[1].rowNumber, 5);
   assert.ok(batch.skipped[1].reason.includes('dirección'));
-  assert.equal(batch.skipped[2].rowNumber, 6);
-  assert.ok(batch.skipped[2].reason.includes('placa'));
 
   assert.equal(batch.db.auditLog[0].action, 'Importó residentes desde Excel');
 
   // Missing required Nombre column returns clear parseError
   const badHeaders = parseExcelResidentRows([
-    ['Calle', 'Placas'],
-    ['Av. Cantera', 'QRO-100-A'],
+    ['Calle', 'Autos'],
+    ['Av. Cantera', '2'],
   ]);
   assert.ok(badHeaders.parseError?.includes('Nombre'));
 });

@@ -2,7 +2,7 @@
 
 ## 1. Data Invariants
 1. **Admin-only Directory Control**: Only verified administrators (`isAdmin()`) may create, update, or delete records in `/houses`, `/residents`, `/qrPasses`, `/notices`, `/feeHistory`, and `/admins`.
-2. **PII Isolation & Split Public QR Pass**: `/residents/{residentId}` contains email, phone, and vehicle plates; non-admin users may ONLY read their own resident record (`resource.data.ownerUid == request.auth.uid`), never list or read other residents. Public passwordless corbatín QR verification reads strictly a single document from `/qrPasses/{qrPassId}` by exact code (`allow get` only; `allow list` restricted exclusively to `isBootstrapAdmin()`).
+2. **PII Isolation & Split Public QR Pass**: `/residents/{residentId}` contains phone and vehicle plates/QR codes (no resident email); non-admin users may ONLY read their own resident record (`resource.data.ownerUid == request.auth.uid`), never list or read other residents. Public passwordless corbatín QR verification reads strictly a single document from `/qrPasses/{qrPassId}` by exact code (`allow get` only; `allow list` restricted exclusively to `isBootstrapAdmin()`).
 3. **Immutable Audit Trail**: `/auditLogs/{logId}` is append-only by admins; updates and deletes are unconditionally denied (`allow update, delete: if false;`).
 4. **Strict Ownership & Terminal State Locking**:
    - Residents may create `/payments`, `/reports`, and `/visits` ONLY with `ownerUid == request.auth.uid` and initial non-terminal statuses (`pending`, `open`, `active`).

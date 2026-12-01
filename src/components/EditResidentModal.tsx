@@ -15,14 +15,6 @@ interface EditResidentModalProps {
   onSave: (patch: UpdateUserPatch) => string | null;
 }
 
-function resizeVehicleDrafts(
-  prev: VehicleDetailsInput[],
-  count: number,
-): VehicleDetailsInput[] {
-  const safe = Math.max(0, Math.min(10, Math.floor(Number.isFinite(count) ? count : 0)));
-  return Array.from({ length: safe }, (_, idx) => prev[idx] ?? { plate: '' });
-}
-
 export function EditResidentModal({
   user,
   house,
@@ -31,19 +23,15 @@ export function EditResidentModal({
 }: EditResidentModalProps) {
   const primaryAdmin = isPrimaryAdminUser(user);
   const [name, setName] = useState(user.name);
-  const [email, setEmail] = useState(user.email);
   const [phone, setPhone] = useState(user.phone ?? '');
   const [street, setStreet] = useState(house?.street ?? '');
   const [extNumber, setExtNumber] = useState(house?.number ?? '');
   const [intNumber, setIntNumber] = useState(house?.interiorNumber ?? '');
   const [carCount, setCarCount] = useState(String(user.carCount));
   const [vehicles, setVehicles] = useState<VehicleDetailsInput[]>(() =>
-    resizeVehicleDrafts(
-      user.vehicleQrCodes.map((v) => ({
-        plate: v.plate ?? '',
-      })),
-      user.carCount,
-    ),
+    Array.from({ length: Math.max(0, Math.min(10, user.carCount)) }, (_, idx) => ({
+      plate: user.vehicleQrCodes[idx]?.plate ?? '',
+    })),
   );
   const [active, setActive] = useState(user.active);
   const [error, setError] = useState<string | null>(null);
@@ -56,13 +44,13 @@ export function EditResidentModal({
   const handleCarCountChange = (raw: string) => {
     setCarCount(raw);
     const parsed = Math.max(0, Math.min(10, Number(raw) || 0));
-    setVehicles((prev) => resizeVehicleDrafts(prev, parsed));
+    setVehicles((prev) => Array.from({ length: parsed }, (_, idx) => prev[idx] ?? { plate: '' }));
     if (error) setError(null);
   };
 
-  const handleVehicleChange = (idx: number, field: keyof VehicleDetailsInput, value: string) => {
+  const handleVehiclePlateChange = (index: number, value: string) => {
     setVehicles((prev) =>
-      prev.map((item, i) => (i === idx ? { ...item, [field]: value } : item)),
+      prev.map((item, idx) => (idx === index ? { ...item, plate: value.toUpperCase() } : item)),
     );
     if (error) setError(null);
   };
@@ -70,18 +58,14 @@ export function EditResidentModal({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     const parsedCars = Math.max(0, Math.min(10, Number(carCount) || 0));
-    const resized = resizeVehicleDrafts(vehicles, parsedCars);
-    const hasAnyVehicleDetail = resized.some((v) => Boolean(v.plate?.trim()));
-    const normalizedVehicles = resized.map((v) => ({ plate: v.plate ?? '' }));
     const err = onSave({
       name,
-      email,
       phone,
       street,
       exteriorNumber: extNumber,
       interiorNumber: intNumber,
       carCount: parsedCars,
-      vehicles: hasAnyVehicleDetail ? normalizedVehicles : undefined,
+      vehicles: vehicles.slice(0, parsedCars),
       active: primaryAdmin ? true : active,
     });
     if (err) {
@@ -157,23 +141,6 @@ export function EditResidentModal({
             </div>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <label htmlFor="edit-res-email" className="text-sm font-semibold text-ink">
-              Correo electrónico <span className="font-normal text-stone">(opcional)</span>
-            </label>
-            <input
-              id="edit-res-email"
-              type="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                if (error) setError(null);
-              }}
-              placeholder="residente@correo.com"
-              className="h-11 rounded-xl border border-input px-3.5 text-sm font-medium outline-none focus-visible:border-cantera"
-            />
-          </div>
-
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1">
               <label htmlFor="edit-res-street" className="text-sm font-semibold text-ink">
@@ -247,32 +214,31 @@ export function EditResidentModal({
           )}
 
           {vehicles.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <span className="text-sm font-semibold text-ink">
-                {vehicles.length === 1
-                  ? 'Datos del automóvil'
-                  : `Datos de los automóviles (${vehicles.length})`}
+            <div className="flex flex-col gap-2 rounded-2xl border border-line bg-sand/45 p-3">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-[0.06em] text-stone uppercase">
+                <Car className="size-3.5 text-cantera" />
+                Placas por automóvil
               </span>
-              {vehicles.map((v, idx) => (
-                <div
-                  key={idx}
-                  className="flex flex-col gap-2 rounded-2xl border border-line bg-sand/60 p-3"
-                >
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-cantera uppercase">
-                    <Car className="size-3.5" />
-                    Automóvil {idx + 1}
-                  </span>
-                  <input
-                    aria-label={`Placa automóvil ${idx + 1}`}
-                    value={v.plate ?? ''}
-                    onChange={(e) =>
-                      handleVehicleChange(idx, 'plate', e.target.value.toUpperCase())
-                    }
-                    placeholder="Placa"
-                    className="h-9 w-full rounded-lg border border-input bg-white px-2.5 font-mono text-sm uppercase outline-none focus-visible:border-cantera"
-                  />
-                </div>
-              ))}
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {vehicles.map((veh, idx) => (
+                  <div key={idx} className="flex flex-col gap-1">
+                    <label
+                      htmlFor={`edit-res-plate-${idx}`}
+                      className="text-xs font-semibold text-ink"
+                    >
+                      Auto {idx + 1} · Placa
+                    </label>
+                    <input
+                      id={`edit-res-plate-${idx}`}
+                      value={veh.plate ?? ''}
+                      onChange={(e) => handleVehiclePlateChange(idx, e.target.value)}
+                      placeholder="Ej. QRO-123-A"
+                      maxLength={24}
+                      className="h-10 rounded-xl border border-input bg-white px-3 font-mono text-sm font-medium uppercase outline-none placeholder:font-sans placeholder:normal-case placeholder:text-stone/60 focus-visible:border-cantera"
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 

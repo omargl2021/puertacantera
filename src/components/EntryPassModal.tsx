@@ -26,7 +26,6 @@ interface EntryPassModalProps {
 interface PassOption {
   id: string;
   label: string;
-  specs: string;
   code: string;
   vehicle: VehicleQrCode;
   qrValue: string;
@@ -42,8 +41,7 @@ export function EntryPassModal({
 }: EntryPassModalProps) {
   const options: PassOption[] = user.vehicleQrCodes.map((v) => ({
     id: `car-${v.index}`,
-    label: v.plate ? `${v.label} · ${v.plate}` : v.label,
-    specs: formatVehicleSummary(v),
+    label: formatVehicleSummary(v),
     code: v.code,
     vehicle: v,
     qrValue: buildVehicleScanUrl(user, v, house),
@@ -227,7 +225,6 @@ export function EntryPassModal({
                             <span className="text-sm font-semibold text-ink">{opt.label}</span>
                             <span className="truncate text-xs text-ink-soft">
                               Titular: {user.name}
-                              {opt.specs ? ` · ${opt.specs}` : ''}
                             </span>
                             <span className="truncate font-mono text-[11px] text-stone">
                               {opt.code}

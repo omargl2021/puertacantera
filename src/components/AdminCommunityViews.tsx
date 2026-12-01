@@ -534,8 +534,8 @@ export function AdminVisitsLogView({ db }: AdminVisitsLogViewProps) {
               <tr>
                 <th className="px-4 py-3">Visitante</th>
                 <th className="px-4 py-3">Casa</th>
-                <th className="px-4 py-3">Código</th>
                 <th className="px-4 py-3">Placas</th>
+                <th className="px-4 py-3">Código</th>
                 <th className="px-4 py-3">Entrada</th>
               </tr>
             </thead>
@@ -546,10 +546,8 @@ export function AdminVisitsLogView({ db }: AdminVisitsLogViewProps) {
                   <td className="px-4 py-2.5 whitespace-nowrap">
                     {formatHouseLabel(houseMap.get(row.pass.houseId))}
                   </td>
+                  <td className="px-4 py-2.5 font-mono text-sm">{row.pass.plate || '—'}</td>
                   <td className="px-4 py-2.5 font-mono text-sm">{row.pass.code}</td>
-                  <td className="px-4 py-2.5 font-mono text-stone">
-                    {row.pass.plate || '—'}
-                  </td>
                   <td className="px-4 py-2.5 text-stone">
                     {formatAuditTimestamp(row.enteredAt)}
                   </td>
@@ -583,14 +581,6 @@ interface AdminDirectoryViewProps {
   onNotify: (message: string) => void;
 }
 
-function resizeVehicleDrafts(
-  prev: VehicleDetailsInput[],
-  count: number,
-): VehicleDetailsInput[] {
-  const safe = Math.max(0, Math.min(10, Math.floor(Number.isFinite(count) ? count : 0)));
-  return Array.from({ length: safe }, (_, idx) => prev[idx] ?? { plate: '' });
-}
-
 export function AdminDirectoryView({
   db,
   firebaseStatus,
@@ -606,8 +596,7 @@ export function AdminDirectoryView({
   onNotify,
 }: AdminDirectoryViewProps) {
   const [syncingFirebase, setSyncingFirebase] = useState(false);
-  // Invite / Register user form
-  const [invEmail, setInvEmail] = useState('');
+  // Register resident form
   const [invName, setInvName] = useState('');
   const [invPhone, setInvPhone] = useState('');
   const [invHouseId, setInvHouseId] = useState<string>('');
@@ -646,17 +635,13 @@ export function AdminDirectoryView({
   const handleInvCarCountChange = (raw: string) => {
     setInvCarCount(raw);
     const parsed = Math.max(0, Math.min(10, Number(raw) || 0));
-    setInvVehicles((prev) => resizeVehicleDrafts(prev, parsed));
+    setInvVehicles((prev) => Array.from({ length: parsed }, (_, idx) => prev[idx] ?? { plate: '' }));
     if (invError) setInvError(null);
   };
 
-  const handleInvVehicleChange = (
-    idx: number,
-    field: keyof VehicleDetailsInput,
-    value: string,
-  ) => {
+  const handleInvVehiclePlateChange = (index: number, value: string) => {
     setInvVehicles((prev) =>
-      prev.map((item, i) => (i === idx ? { ...item, [field]: value } : item)),
+      prev.map((item, idx) => (idx === index ? { ...item, plate: value.toUpperCase() } : item)),
     );
     if (invError) setInvError(null);
   };
@@ -664,24 +649,19 @@ export function AdminDirectoryView({
   const handleInviteSubmit = (e: FormEvent) => {
     e.preventDefault();
     const parsedCars = Math.max(0, Math.min(10, Number(invCarCount) || 0));
-    const vehiclesPayload = resizeVehicleDrafts(invVehicles, parsedCars).map((v) => ({
-      plate: v.plate ?? '',
-    }));
     const res = onInviteUser({
-      email: invEmail,
       name: invName,
       phone: invPhone,
       role: 'resident',
       houseId: invHouseId || null,
       carCount: parsedCars,
-      vehicles: vehiclesPayload,
+      vehicles: invVehicles.slice(0, parsedCars),
     });
     if (res.error) {
       setInvError(res.error);
       return;
     }
     setInvError(null);
-    setInvEmail('');
     setInvName('');
     setInvPhone('');
     setInvHouseId('');
@@ -798,39 +778,29 @@ export function AdminDirectoryView({
         </div>
       </section>
 
-      {/* Invitar / Registrar usuario */}
+      {/* Registrar residente */}
       <section className="flex flex-col gap-4 rounded-[18px] border border-line bg-white p-5">
         <div className="flex flex-col gap-0.5">
-          <h2 className="font-heading text-2xl font-semibold text-ink">Invitar usuario</h2>
+          <h2 className="font-heading text-2xl font-semibold text-ink">Registrar residente</h2>
           <p className="text-sm text-stone">
-            Cada registro genera automáticamente un código QR por automóvil con los datos del titular.
+            Cada registro genera automáticamente un código QR por automóvil con los datos y placas del titular.
           </p>
         </div>
 
         <form onSubmit={handleInviteSubmit} className="flex flex-col gap-4">
-          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-5 lg:items-end">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="inv-email" className="text-sm font-semibold text-ink">
-                Correo
-              </label>
-              <input
-                id="inv-email"
-                type="email"
-                value={invEmail}
-                onChange={(e) => setInvEmail(e.target.value)}
-                placeholder="vecino@correo.com"
-                className="h-12 w-full rounded-[10px] border border-input bg-white px-3 text-base font-medium outline-none placeholder:text-stone/60 focus-visible:border-cantera"
-              />
-            </div>
-
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-4 lg:items-end">
             <div className="flex flex-col gap-1.5">
               <label htmlFor="inv-name" className="text-sm font-semibold text-ink">
-                Nombre <span className="font-normal text-stone">(opcional)</span>
+                Nombre completo
               </label>
               <input
                 id="inv-name"
+                required
                 value={invName}
-                onChange={(e) => setInvName(e.target.value)}
+                onChange={(e) => {
+                  setInvName(e.target.value);
+                  if (invError) setInvError(null);
+                }}
                 placeholder="Ana Morales"
                 className="h-12 w-full rounded-[10px] border border-input bg-white px-3 text-base font-medium outline-none placeholder:text-stone/60 focus-visible:border-cantera"
               />
@@ -886,31 +856,27 @@ export function AdminDirectoryView({
           </div>
 
           {invVehicles.length > 0 && (
-            <div className="flex flex-col gap-2.5 rounded-2xl border border-line bg-sand/60 p-4">
-              <span className="text-sm font-semibold text-ink">
-                {invVehicles.length === 1
-                  ? 'Placa del automóvil'
-                  : `Placas de los automóviles (${invVehicles.length})`}
+            <div className="flex flex-col gap-2 rounded-2xl border border-line bg-sand/45 p-3.5">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-[0.06em] text-stone uppercase">
+                <Car className="size-3.5 text-cantera" />
+                Placas por automóvil
               </span>
-              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-                {invVehicles.map((vehicle, idx) => (
-                  <div
-                    key={idx}
-                    className="flex flex-col gap-2 rounded-xl border border-line bg-white p-3"
-                  >
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-[0.06em] text-cantera uppercase">
-                      <Car className="size-3.5" />
-                      Automóvil {idx + 1}
-                    </span>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {invVehicles.map((veh, idx) => (
+                  <div key={idx} className="flex flex-col gap-1">
+                    <label
+                      htmlFor={`inv-plate-${idx}`}
+                      className="text-xs font-semibold text-ink"
+                    >
+                      Auto {idx + 1} · Placa
+                    </label>
                     <input
-                      aria-label={`Placa automóvil ${idx + 1}`}
-                      required
-                      value={vehicle.plate ?? ''}
-                      onChange={(e) =>
-                        handleInvVehicleChange(idx, 'plate', e.target.value.toUpperCase())
-                      }
-                      placeholder="Placa (ABC-123-A)"
-                      className="h-10 w-full rounded-lg border border-input bg-white px-2.5 font-mono text-sm font-medium uppercase outline-none placeholder:font-sans placeholder:normal-case placeholder:text-stone/60 focus-visible:border-cantera"
+                      id={`inv-plate-${idx}`}
+                      value={veh.plate ?? ''}
+                      onChange={(e) => handleInvVehiclePlateChange(idx, e.target.value)}
+                      placeholder="Ej. QRO-123-A"
+                      maxLength={24}
+                      className="h-11 w-full rounded-[10px] border border-input bg-white px-3 font-mono text-sm font-medium uppercase outline-none placeholder:font-sans placeholder:normal-case placeholder:text-stone/60 focus-visible:border-cantera"
                     />
                   </div>
                 ))}
@@ -923,7 +889,7 @@ export function AdminDirectoryView({
               type="submit"
               className="inline-flex h-12 items-center justify-center rounded-xl bg-cantera px-6 text-base font-semibold text-white transition-all hover:bg-cantera-dark active:translate-y-px"
             >
-              Enviar invitación
+              Registrar residente
             </button>
           </div>
         </form>
@@ -943,8 +909,7 @@ export function AdminDirectoryView({
                   {lastCreatedUser.name}
                 </p>
                 <p className="text-sm text-ink-soft">
-                  {lastCreatedUser.email}
-                  {lastCreatedUser.phone ? ` · Tel. ${lastCreatedUser.phone}` : ''} ·{' '}
+                  {lastCreatedUser.phone ? `Tel. ${lastCreatedUser.phone} · ` : ''}
                   {lastCreatedUser.vehicleQrCodes.length}{' '}
                   {lastCreatedUser.vehicleQrCodes.length === 1
                     ? 'QR de automóvil'
@@ -966,7 +931,6 @@ export function AdminDirectoryView({
             {lastCreatedUser.vehicleQrCodes.length > 0 && (
               <div className="flex flex-wrap gap-2.5">
                 {lastCreatedUser.vehicleQrCodes.map((v) => {
-                  const specs = formatVehicleSummary(v);
                   const createdHouse = lastCreatedUser.houseId
                     ? houseMap.get(lastCreatedUser.houseId) ?? null
                     : null;
@@ -987,9 +951,8 @@ export function AdminDirectoryView({
                       </button>
                       <div className="flex flex-col">
                         <span className="text-xs font-semibold text-ink">
-                          {v.label} · {lastCreatedUser.name}
+                          {formatVehicleSummary(v)} · {lastCreatedUser.name}
                         </span>
-                        {specs && <span className="text-[11px] text-ink-soft">{specs}</span>}
                         <span className="font-mono text-[11px] text-stone">{v.code}</span>
                       </div>
                     </div>
@@ -1003,7 +966,7 @@ export function AdminDirectoryView({
         {db.invitations.length > 0 && (
           <div className="flex flex-col gap-1.5 border-t border-line pt-3">
             <span className="text-xs font-semibold tracking-[0.06em] text-stone uppercase">
-              Invitaciones enviadas
+              Registros recientes
             </span>
             <div className="flex flex-wrap gap-2">
               {db.invitations.map((inv) => (
@@ -1011,7 +974,8 @@ export function AdminDirectoryView({
                   key={inv.id}
                   className="inline-flex items-center gap-1.5 rounded-full border border-line bg-sand px-3 py-1 text-xs font-medium text-ink"
                 >
-                  {inv.email} · {inv.carCount} {inv.carCount === 1 ? 'auto' : 'autos'}
+                  {inv.residentKey} · {inv.name || 'Residente'} · {inv.carCount}{' '}
+                  {inv.carCount === 1 ? 'auto' : 'autos'}
                 </span>
               ))}
             </div>
@@ -1169,10 +1133,9 @@ export function AdminDirectoryView({
                         </span>
                         <span className="font-semibold text-ink">{u.name}</span>
                       </div>
-                      <span className="text-xs text-stone">
-                        {u.email}
-                        {u.phone ? ` · ${u.phone}` : ''}
-                      </span>
+                      {u.phone && (
+                        <span className="text-xs text-stone">Tel. {u.phone}</span>
+                      )}
                     </div>
                   </td>
                   <td className="px-3 py-2.5 whitespace-nowrap">
@@ -1186,16 +1149,12 @@ export function AdminDirectoryView({
                         {u.vehicleQrCodes.length} QR
                       </span>
                       {u.vehicleQrCodes.some((v) => v.plate) && (
-                        <div className="flex flex-col gap-0.5">
-                          {u.vehicleQrCodes.map((v) => {
-                            const specs = formatVehicleSummary(v);
-                            return specs ? (
-                              <span key={v.code} className="text-[11px] text-stone">
-                                {v.label}: {specs}
-                              </span>
-                            ) : null;
-                          })}
-                        </div>
+                        <span className="font-mono text-[11px] text-stone">
+                          {u.vehicleQrCodes
+                            .map((v) => v.plate)
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </span>
                       )}
                     </div>
                   </td>

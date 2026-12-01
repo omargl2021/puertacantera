@@ -29,11 +29,12 @@ const CODE_PATCH_HEIGHT_PCT = 8.6;
 const TEXTURE_SOURCE_TOP_PCT = 89.7;
 
 function formatCorbatinSubCaption(user: PortalUser, vehicle: VehicleQrCode): string {
-  const plate = vehicle.plate?.trim();
+  const plate = vehicle.plate?.trim().toUpperCase();
+  if (plate && user.vehicleQrCodes.length > 1) {
+    return `${vehicle.label.toUpperCase()} · ${plate}`;
+  }
   if (plate) {
-    return user.vehicleQrCodes.length > 1
-      ? `${vehicle.label.toUpperCase()} · ${plate.toUpperCase()}`
-      : plate.toUpperCase();
+    return plate;
   }
   if (user.vehicleQrCodes.length > 1) {
     return vehicle.label.toUpperCase();
@@ -190,7 +191,7 @@ export function CorbatinCard({
           </text>
         </svg>
 
-        {/* Subtle wide-tracked bronze vehicle plate/index line matching the RESIDENCIAL typography */}
+        {/* Subtle wide-tracked bronze multi-vehicle index line matching the RESIDENCIAL typography */}
         {subCaption && (
           <svg
             viewBox="0 0 750 48"
@@ -339,7 +340,7 @@ export async function exportCorbatinPng(
   ctx.fillStyle = textGrad;
   ctx.fillText(accessCode, canvasW / 2, codeBaselineY);
 
-  // 4. Optional subtle wide-tracked bronze caption for plate / multi-vehicle identification
+  // 4. Optional subtle wide-tracked bronze caption for multi-vehicle identification
   const subCaption = formatCorbatinSubCaption(user, vehicle);
   if (subCaption) {
     ctx.fillStyle = 'rgba(107, 72, 30, 0.86)';

@@ -107,16 +107,8 @@ export function validateRoleLimit(
   return null;
 }
 
-export function formatVehicleSummary(vehicle: VehicleQrCode): string {
-  return (vehicle.plate ?? '').trim();
-}
-
 export function normalizeTextKey(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, ' ');
-}
-
-export function normalizePlateKey(plate: string): string {
-  return plate.trim().toUpperCase().replace(/[\s-]+/g, '');
 }
 
 export function normalizeAddressKey(
@@ -145,8 +137,16 @@ export function generateNextResidentKey(users: Array<Pick<PortalUser, 'residentK
   return formatResidentKey(maxNum + 1);
 }
 
+export function normalizePlateKey(value: string): string {
+  return value.trim().toUpperCase().replace(/[\s-]+/g, '');
+}
+
+export function formatVehicleSummary(vehicle: VehicleQrCode): string {
+  return vehicle.plate ? `${vehicle.label} · ${vehicle.plate}` : vehicle.label;
+}
+
 export function buildVehicleQrPayload(
-  user: Pick<PortalUser, 'name' | 'email' | 'phone'> & { residentKey?: string },
+  user: Pick<PortalUser, 'name' | 'phone'> & { residentKey?: string },
   vehicle: VehicleQrCode,
   house?: House | null,
 ): string {
@@ -168,7 +168,7 @@ function sanitizeQrParam(value: string | null, maxLen: number): string {
 }
 
 export function buildVehicleScanUrl(
-  user: Pick<PortalUser, 'residentKey' | 'name' | 'email' | 'phone' | 'active'>,
+  user: Pick<PortalUser, 'residentKey' | 'name' | 'phone' | 'active'>,
   vehicle: VehicleQrCode,
   house?: House | null,
   origin?: string,
@@ -184,7 +184,6 @@ export function buildVehicleScanUrl(
   if (user.residentKey) params.set('key', user.residentKey);
   params.set('name', user.name);
   if (user.phone) params.set('phone', user.phone);
-  if (user.email) params.set('email', user.email);
   if (house) params.set('house', formatHouseLabel(house));
   params.set('car', vehicle.label);
   if (vehicle.plate) params.set('plate', vehicle.plate);
@@ -202,7 +201,6 @@ export function createScannedResidentData(
     code: vehicle.code,
     residentKey: user.residentKey,
     name: user.name,
-    email: user.email,
     phone: user.phone,
     houseLabel: house ? formatHouseLabel(house) : 'Sin casa asignada',
     active: user.active,
@@ -255,12 +253,11 @@ export function parseResidentQrScanParams(
     code: lookupCode || 'PC-QR',
     residentKey: sanitizeQrParam(params.get('key'), 24) || 'RES001',
     name: name || 'Residente Puerta Cantera',
-    email: sanitizeQrParam(params.get('email'), 120) || '—',
     phone: sanitizeQrParam(params.get('phone'), 40) || undefined,
     houseLabel: sanitizeQrParam(params.get('house'), 160) || 'Sin casa asignada',
     active: params.get('active') !== '0',
     vehicleLabel: sanitizeQrParam(params.get('car'), 40) || 'Auto 1',
-    plate: sanitizeQrParam(params.get('plate'), 32) || undefined,
+    plate: sanitizeQrParam(params.get('plate'), 32).toUpperCase() || undefined,
     qrValue: `${safeOrigin}/?${params.toString()}`,
   };
 }
@@ -285,7 +282,6 @@ export function findUserByIdentifier(
   return users.find(
     (u) =>
       (u.username ?? '').trim().toLowerCase() === normalized ||
-      u.email.trim().toLowerCase() === normalized ||
       u.residentKey.trim().toLowerCase() === normalized,
   );
 }
@@ -434,14 +430,6 @@ export async function verifyStaticAdminCredentials(
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
   return constantTimeHexEqual(derivedHex, STATIC_ADMIN_PBKDF2_HASH);
-}
-
-export function validateRecoveryEmail(email: string): string | null {
-  const trimmedEmail = email.trim();
-  if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-    return 'Escribe el correo con el que te invitó la mesa directiva.';
-  }
-  return null;
 }
 
 export function getCurrentFeeSchedule(feeHistory: FeeScheduleVersion[]): FeeScheduleVersion {
@@ -965,28 +953,71 @@ export function generateVehicleQrCodes(
   for (let i = 1; i <= safeCount; i += 1) {
     const prev = existing.find((item) => item.index === i);
     const detail = vehicleDetails?.[i - 1];
-    const plate =
-      detail?.plate !== undefined
-        ? detail.plate.trim().toUpperCase() || undefined
-        : prev?.plate;
-
-    result.push({
+    const resolvedPlate =
+      detail !== undefined
+        ? detail.plate?.trim().toUpperCase() || undefined
+        : prev?.plate?.trim().toUpperCase() || undefined;
+    const entry: VehicleQrCode = {
       index: i,
       label: prev?.label ?? `Auto ${i}`,
       code: prev?.code ?? `PC-A${i}-${fnv1aNumber(`auto:${seedText}:${i}`)}`,
-      plate,
-    });
+    };
+    if (resolvedPlate) {
+      entry.plate = resolvedPlate;
+    }
+    result.push(entry);
   }
   return result;
 }
 
 function sanitizeVehicleQrCodes(list: VehicleQrCode[]): VehicleQrCode[] {
-  return list.map((v) => ({
-    index: v.index,
-    label: v.label,
-    code: v.code,
-    ...(v.plate?.trim() ? { plate: v.plate.trim().toUpperCase() } : {}),
-  }));
+  return list.map((v) => {
+    const plate = v.plate?.trim().toUpperCase() || undefined;
+    const entry: VehicleQrCode = {
+      index: v.index,
+      label: v.label,
+      code: v.code,
+    };
+    if (plate) {
+      entry.plate = plate;
+    }
+    return entry;
+  });
+}
+
+function validateVehiclesInput(
+  db: PortalDatabase,
+  carCount: number,
+  vehicles?: VehicleDetailsInput[],
+  excludeUserId?: string,
+): string | null {
+  if (!vehicles || carCount <= 0) return null;
+  const seenLocal = new Set<string>();
+  const existingPlates = new Set<string>();
+  for (const user of db.users) {
+    if (excludeUserId && user.id === excludeUserId) continue;
+    for (const v of user.vehicleQrCodes) {
+      if (v.plate) {
+        const key = normalizePlateKey(v.plate);
+        if (key) existingPlates.add(key);
+      }
+    }
+  }
+
+  for (let i = 0; i < carCount; i += 1) {
+    const rawPlate = vehicles[i]?.plate?.trim() ?? '';
+    if (!rawPlate) continue;
+    const key = normalizePlateKey(rawPlate);
+    if (!key) continue;
+    if (seenLocal.has(key)) {
+      return `La placa "${rawPlate.toUpperCase()}" está repetida en los automóviles de este residente.`;
+    }
+    if (existingPlates.has(key)) {
+      return `La placa "${rawPlate.toUpperCase()}" ya está registrada en otro residente.`;
+    }
+    seenLocal.add(key);
+  }
+  return null;
 }
 
 export function normalizePortalDatabase(raw: PortalDatabase): PortalDatabase {
@@ -1023,50 +1054,68 @@ export function normalizePortalDatabase(raw: PortalDatabase): PortalDatabase {
     const baseVehicleQrCodes =
       Array.isArray(u.vehicleQrCodes) && u.vehicleQrCodes.length === carCount
         ? u.vehicleQrCodes
-        : generateVehicleQrCodes(`${u.email}-${u.id}`, carCount, u.vehicleQrCodes ?? []);
+        : generateVehicleQrCodes(`${residentKey}-${u.id}`, carCount, u.vehicleQrCodes ?? []);
     const vehicleQrCodes = sanitizeVehicleQrCodes(baseVehicleQrCodes);
     const qrCode = vehicleQrCodes[0]?.code ?? u.qrCode ?? '';
     const isPrimary = u.id === 'usr-admin' || (u.username ?? '').trim().toUpperCase() === 'ADMON';
-    const username = isPrimary ? 'ADMON' : (u.username?.trim() || u.email);
-    return {
-      ...u,
+    const rawUsername = (u.username ?? '').trim();
+    const username = isPrimary
+      ? 'ADMON'
+      : rawUsername && !rawUsername.includes('@')
+        ? rawUsername
+        : residentKey;
+    const normalizedUser: PortalUser = {
+      id: u.id,
       residentKey,
       username,
       name: isPrimary && u.name === 'Admin' ? 'ADMON' : u.name,
       role: isPrimary ? 'admin' : u.role,
+      houseId: u.houseId ?? null,
       active: isPrimary ? true : u.active,
+      phone: u.phone?.trim() || undefined,
       qrCode,
       carCount,
       vehicleQrCodes,
     };
+    return normalizedUser;
   });
-
-  const userKeyByEmail = new Map(users.map((u) => [u.email.toLowerCase(), u.residentKey]));
 
   const invitations = (raw.invitations ?? []).map((inv) => {
     const carCount = typeof inv.carCount === 'number' && Number.isFinite(inv.carCount) ? inv.carCount : 1;
+    const residentKey = inv.residentKey?.trim().toUpperCase() || formatResidentKey(maxSeq + 1);
     const baseVehicleQrCodes =
       Array.isArray(inv.vehicleQrCodes) && inv.vehicleQrCodes.length === carCount
         ? inv.vehicleQrCodes
-        : generateVehicleQrCodes(`${inv.email}-${inv.id}`, carCount, inv.vehicleQrCodes ?? []);
+        : generateVehicleQrCodes(`${residentKey}-${inv.id}`, carCount, inv.vehicleQrCodes ?? []);
     const vehicleQrCodes = sanitizeVehicleQrCodes(baseVehicleQrCodes);
     const qrCode = vehicleQrCodes[0]?.code ?? inv.qrCode ?? '';
-    const residentKey =
-      inv.residentKey?.trim().toUpperCase() ||
-      userKeyByEmail.get(inv.email.toLowerCase()) ||
-      formatResidentKey(maxSeq + 1);
-    return {
-      ...inv,
+    const normalizedInv: Invitation = {
+      id: inv.id,
       residentKey,
-      qrCode,
+      name: inv.name,
+      phone: inv.phone?.trim() || undefined,
+      role: inv.role,
+      houseId: inv.houseId ?? null,
       carCount,
+      qrCode,
       vehicleQrCodes,
+      createdAt: inv.createdAt,
+      status: inv.status,
     };
+    return normalizedInv;
   });
 
   const passes = (raw.passes ?? []).map((pass) => {
-    const legacyPass = pass as VisitPass & { vehicleModel?: unknown; vehicleColor?: unknown };
-    const cleanPass: VisitPass = { ...legacyPass };
+    const legacyPass = pass as VisitPass & {
+      vehicleModel?: unknown;
+      vehicleColor?: unknown;
+    };
+    const cleanPass: VisitPass = {
+      ...legacyPass,
+      plate: typeof legacyPass.plate === 'string' && legacyPass.plate.trim()
+        ? legacyPass.plate.trim().toUpperCase()
+        : undefined,
+    };
     delete (cleanPass as { vehicleModel?: unknown }).vehicleModel;
     delete (cleanPass as { vehicleColor?: unknown }).vehicleColor;
     return cleanPass;
@@ -1131,7 +1180,7 @@ export function createVisitPass(
   };
 
   nextDb = addAuditEntry(nextDb, user.name, 'Creó un pase de visita', {
-    afterSummary: `access: ${pass.accessType} · houseId: ${pass.houseId} · validFrom: ${pass.validFrom} · validUntil: ${pass.validUntil}`,
+    afterSummary: `access: ${pass.accessType} · houseId: ${pass.houseId}${pass.plate ? ` · placa: ${pass.plate}` : ''} · validFrom: ${pass.validFrom} · validUntil: ${pass.validUntil}`,
     nowIso,
   });
 
@@ -1289,7 +1338,6 @@ export function updateHouse(
 }
 
 export interface InviteUserInput {
-  email?: string;
   name?: string;
   phone?: string;
   role?: UserRole;
@@ -1301,70 +1349,13 @@ export interface InviteUserInput {
   vehicles?: VehicleDetailsInput[];
 }
 
-function validateVehiclesInput(
-  db: PortalDatabase,
-  carCount: number,
-  vehicles?: VehicleDetailsInput[],
-  excludeUserId?: string,
-): string | null {
-  if (carCount <= 0 || !vehicles) return null;
-
-  const existingPlates = new Set<string>();
-  for (const u of db.users) {
-    if (excludeUserId && u.id === excludeUserId) continue;
-    for (const v of u.vehicleQrCodes) {
-      if (v.plate?.trim()) {
-        existingPlates.add(normalizePlateKey(v.plate));
-      }
-    }
-  }
-
-  const seenInBatch = new Set<string>();
-  for (let i = 0; i < carCount; i += 1) {
-    const v = vehicles[i];
-    if (!v?.plate?.trim()) {
-      return `Completa la placa del Automóvil ${i + 1}.`;
-    }
-    const plateKey = normalizePlateKey(v.plate);
-    if (seenInBatch.has(plateKey)) {
-      return `La placa ${v.plate.trim().toUpperCase()} está repetida en este registro.`;
-    }
-    if (existingPlates.has(plateKey)) {
-      return `La placa ${v.plate.trim().toUpperCase()} ya está registrada en otro automóvil.`;
-    }
-    seenInBatch.add(plateKey);
-  }
-  return null;
-}
-
 export function inviteUser(
   db: PortalDatabase,
   input: InviteUserInput,
   actorName: string,
   nowIso = DEFAULT_NOW_ISO,
 ): { db: PortalDatabase; invitation?: Invitation; user?: PortalUser; error?: string } {
-  const rawEmail = input.email;
-  const email = (rawEmail ?? '').trim().toLowerCase();
-  if (rawEmail !== undefined) {
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return { db, error: 'Ingresa un correo válido para el registro.' };
-    }
-    if (db.users.some((u) => u.email.trim().toLowerCase() === email)) {
-      return { db, error: 'Ese correo ya pertenece a un usuario registrado.' };
-    }
-    if (db.invitations.some((i) => i.email.trim().toLowerCase() === email && i.status === 'pending')) {
-      return { db, error: 'Ya existe una invitación pendiente para ese correo.' };
-    }
-  }
-
-  const displayName =
-    input.name?.trim() ||
-    (email
-      ? email
-          .split('@')[0]
-          .replace(/[._-]/g, ' ')
-          .replace(/\b\w/g, (c) => c.toUpperCase())
-      : '');
+  const displayName = input.name?.trim() || '';
 
   if (displayName.length < 2) {
     return { db, error: 'Ingresa el nombre completo del residente.' };
@@ -1436,16 +1427,15 @@ export function inviteUser(
 
   const residentKey = generateNextResidentKey(db.users);
   const phone = input.phone?.trim() || undefined;
-  const seed = `${email || residentKey}-${nowIso}-${db.users.length}`;
+  const seed = `${residentKey}-${nowIso}-${db.users.length}`;
   const vehicleQrCodes = generateVehicleQrCodes(seed, carCount, [], input.vehicles);
   const qrCode = vehicleQrCodes[0]?.code ?? '';
 
   const user: PortalUser = {
     id: `usr-${Date.now()}-${db.users.length + 1}`,
     residentKey,
-    username: email || residentKey,
+    username: residentKey,
     name: displayName,
-    email,
     phone,
     role: resolvedRole,
     houseId: resolvedHouseId,
@@ -1458,7 +1448,6 @@ export function inviteUser(
   const invitation: Invitation = {
     id: `inv-${Date.now()}-${db.invitations.length + 1}`,
     residentKey,
-    email,
     name: displayName,
     phone,
     role: resolvedRole,
@@ -1477,8 +1466,13 @@ export function inviteUser(
     invitations: [invitation, ...db.invitations],
   };
 
-  nextDb = addAuditEntry(nextDb, actorName, 'Registró e invitó a un usuario', {
-    afterSummary: `clave: ${residentKey} · email: ${invitation.email}${phone ? ` · tel: ${phone}` : ''} · autos: ${carCount} · qrAutos: ${vehicleQrCodes.map((v) => v.code).join(', ') || 'ninguno'} · houseId: ${invitation.houseId ?? 'null'}`,
+  const platesSummary = vehicleQrCodes
+    .map((v) => v.plate)
+    .filter((p): p is string => Boolean(p))
+    .join(', ');
+
+  nextDb = addAuditEntry(nextDb, actorName, 'Registró a un residente', {
+    afterSummary: `clave: ${residentKey} · nombre: ${displayName}${phone ? ` · tel: ${phone}` : ''} · autos: ${carCount}${platesSummary ? ` · placas: ${platesSummary}` : ''} · qrAutos: ${vehicleQrCodes.map((v) => v.code).join(', ') || 'ninguno'} · houseId: ${invitation.houseId ?? 'null'}`,
     nowIso,
   });
 
@@ -1487,7 +1481,6 @@ export function inviteUser(
 
 export interface UpdateUserPatch {
   name?: string;
-  email?: string;
   phone?: string;
   role?: UserRole;
   houseId?: string | null;
@@ -1518,20 +1511,6 @@ export function updateUserAccess(
       db,
       error: 'Ese nombre ya está registrado. Los nombres de residentes no se pueden repetir.',
     };
-  }
-
-  let nextEmail = existing.email;
-  if (patch.email !== undefined) {
-    const trimmedEmail = patch.email.trim().toLowerCase();
-    if (trimmedEmail) {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-        return { db, error: 'Ingresa un correo electrónico válido.' };
-      }
-      if (db.users.some((u) => u.id !== userId && u.email.trim().toLowerCase() === trimmedEmail)) {
-        return { db, error: 'Ese correo ya pertenece a otro usuario registrado.' };
-      }
-    }
-    nextEmail = trimmedEmail;
   }
 
   let nextHouses = db.houses;
@@ -1596,7 +1575,7 @@ export function updateUserAccess(
   const nextRole = primaryAdmin ? 'admin' : (patch.role ?? existing.role);
   const nextActive = primaryAdmin ? true : (patch.active !== undefined ? patch.active : existing.active);
 
-  if (primaryAdmin && (patch.role && patch.role !== 'admin' || patch.active === false)) {
+  if (primaryAdmin && ((patch.role && patch.role !== 'admin') || patch.active === false)) {
     return { db, error: 'La cuenta principal del administrador ADMON debe permanecer activa con rol de administrador.' };
   }
 
@@ -1619,7 +1598,7 @@ export function updateUserAccess(
   }
 
   const nextVehicleQrs = generateVehicleQrCodes(
-    `${nextEmail}-${existing.id}`,
+    `${existing.residentKey}-${existing.id}`,
     nextCarCount,
     existing.vehicleQrCodes,
     patch.vehicles,
@@ -1627,9 +1606,8 @@ export function updateUserAccess(
 
   const updated: PortalUser = {
     ...existing,
-    username: primaryAdmin ? 'ADMON' : nextEmail,
+    username: primaryAdmin ? 'ADMON' : (existing.username?.trim() || existing.residentKey),
     name: nextName,
-    email: nextEmail,
     phone: patch.phone !== undefined ? patch.phone.trim() || undefined : existing.phone,
     role: nextRole,
     houseId: nextHouseId,
@@ -1646,8 +1624,8 @@ export function updateUserAccess(
   };
 
   nextDb = addAuditEntry(nextDb, actorName, 'Actualizó los datos de un residente', {
-    beforeSummary: `clave: ${existing.residentKey} · nombre: ${existing.name} · email: ${existing.email} · active: ${existing.active} · autos: ${existing.carCount}`,
-    afterSummary: `clave: ${updated.residentKey} · nombre: ${updated.name} · email: ${updated.email} · active: ${updated.active} · autos: ${updated.carCount}`,
+    beforeSummary: `clave: ${existing.residentKey} · nombre: ${existing.name} · active: ${existing.active} · autos: ${existing.carCount}`,
+    afterSummary: `clave: ${updated.residentKey} · nombre: ${updated.name} · active: ${updated.active} · autos: ${updated.carCount}`,
     nowIso,
   });
 
@@ -1670,7 +1648,7 @@ export function deleteResident(
 
   const nextUsers = db.users.filter((u) => u.id !== userId);
   const nextInvitations = db.invitations.filter(
-    (inv) => inv.email.trim().toLowerCase() !== existing.email.trim().toLowerCase(),
+    (inv) => inv.residentKey.trim().toUpperCase() !== existing.residentKey.trim().toUpperCase(),
   );
 
   // Release unreferenced house if no other user, payment, report, or pass belongs to it
@@ -1694,7 +1672,7 @@ export function deleteResident(
   };
 
   nextDb = addAuditEntry(nextDb, actorName, 'Eliminó un residente', {
-    beforeSummary: `clave: ${existing.residentKey} · nombre: ${existing.name} · email: ${existing.email} · autos: ${existing.carCount}`,
+    beforeSummary: `clave: ${existing.residentKey} · nombre: ${existing.name} · autos: ${existing.carCount}`,
     nowIso,
   });
 
@@ -1774,11 +1752,11 @@ export interface ParsedExcelResidentRow {
   rowNumber: number;
   name: string;
   phone?: string;
-  email?: string;
   street?: string;
   exteriorNumber?: string;
   interiorNumber?: string;
-  plates: string[];
+  carCount: number;
+  vehicles: VehicleDetailsInput[];
 }
 
 export interface ExcelImportSkippedRow {
@@ -1917,11 +1895,11 @@ export function parseExcelResidentRows(matrix: unknown[][]): {
   const headerRow = nonEmptyEntries[0].cells.map(normalizeHeaderKey);
   let nameCol = -1;
   let phoneCol = -1;
-  let emailCol = -1;
   let streetCol = -1;
   let extCol = -1;
   let intCol = -1;
-  const plateCols: number[] = [];
+  let carsCol = -1;
+  let platesCol = -1;
 
   headerRow.forEach((h, idx) => {
     if (!h) return;
@@ -1952,18 +1930,6 @@ export function parseExcelResidentRows(matrix: unknown[][]): {
         h.includes('celular'))
     ) {
       phoneCol = idx;
-      return;
-    }
-    if (
-      emailCol === -1 &&
-      (h === 'correo' ||
-        h === 'correo electronico' ||
-        h === 'email' ||
-        h === 'e mail' ||
-        h === 'mail' ||
-        h.includes('correo'))
-    ) {
-      emailCol = idx;
       return;
     }
     if (
@@ -2012,17 +1978,36 @@ export function parseExcelResidentRows(matrix: unknown[][]): {
       return;
     }
     if (
-      h === 'placa' ||
-      h === 'placas' ||
-      h === 'plate' ||
-      h === 'plates' ||
-      /^placa\s*\d+$/.test(h) ||
-      /^placas\s*\d+$/.test(h) ||
-      /^auto\s*\d+$/.test(h) ||
-      /^vehiculo\s*\d+$/.test(h) ||
-      h.includes('placa')
+      platesCol === -1 &&
+      (h === 'placa' ||
+        h === 'placas' ||
+        h === 'plate' ||
+        h === 'plates' ||
+        h === 'matricula' ||
+        h === 'matriculas' ||
+        h.includes('placa'))
     ) {
-      plateCols.push(idx);
+      platesCol = idx;
+      return;
+    }
+    if (
+      carsCol === -1 &&
+      (h === 'autos' ||
+        h === 'auto' ||
+        h === 'numero de autos' ||
+        h === 'num autos' ||
+        h === 'no autos' ||
+        h === 'vehiculos' ||
+        h === 'numero de vehiculos' ||
+        h === 'carros' ||
+        h === 'coches' ||
+        h === 'cars' ||
+        h === 'car count' ||
+        h === 'cantidad autos' ||
+        h === 'cantidad de autos' ||
+        h === 'corbatines')
+    ) {
+      carsCol = idx;
     }
   });
 
@@ -2045,7 +2030,6 @@ export function parseExcelResidentRows(matrix: unknown[][]): {
   const rows: ParsedExcelResidentRow[] = dataEntries.map(({ rowNumber, cells }) => {
     const name = cellToString(cells[nameCol]);
     const phone = phoneCol >= 0 ? cellToString(cells[phoneCol]) || undefined : undefined;
-    const email = emailCol >= 0 ? cellToString(cells[emailCol]) || undefined : undefined;
     let rawStreet = streetCol >= 0 ? cellToString(cells[streetCol]) : '';
     let exteriorNumber = extCol >= 0 ? cellToString(cells[extCol]) || undefined : undefined;
     const interiorNumber = intCol >= 0 ? cellToString(cells[intCol]) || undefined : undefined;
@@ -2061,25 +2045,46 @@ export function parseExcelResidentRows(matrix: unknown[][]): {
 
     const street = rawStreet ? normalizeResidentialStreet(rawStreet) : undefined;
 
-    const plates: string[] = [];
-    for (const colIdx of plateCols) {
-      const rawPlateCell = cellToString(cells[colIdx]);
-      if (!rawPlateCell) continue;
-      for (const token of rawPlateCell.split(/[,;/|\n]+/)) {
-        const cleaned = token.trim().toUpperCase();
-        if (cleaned) plates.push(cleaned);
+    const rawPlates = platesCol >= 0 ? cellToString(cells[platesCol]) : '';
+    const parsedPlates = rawPlates
+      ? rawPlates
+          .split(/[,;/|]+/)
+          .map((p) => p.trim().toUpperCase())
+          .filter(Boolean)
+          .slice(0, 10)
+      : [];
+
+    let explicitCars: number | null = null;
+    if (carsCol >= 0) {
+      const rawCars = cellToString(cells[carsCol]);
+      if (rawCars !== '') {
+        const parsed = Number.parseInt(rawCars, 10);
+        if (Number.isFinite(parsed)) {
+          explicitCars = Math.max(0, Math.min(10, parsed));
+        }
       }
     }
+
+    const carCount =
+      parsedPlates.length > 0
+        ? Math.max(parsedPlates.length, explicitCars ?? 0)
+        : explicitCars !== null
+          ? explicitCars
+          : 1;
+
+    const vehicles: VehicleDetailsInput[] = Array.from({ length: carCount }, (_, idx) => ({
+      plate: parsedPlates[idx] ?? '',
+    }));
 
     return {
       rowNumber,
       name,
       phone,
-      email,
       street,
       exteriorNumber,
       interiorNumber,
-      plates,
+      carCount,
+      vehicles,
     };
   });
 
@@ -2098,11 +2103,9 @@ export function importResidentsBatch(
 
   for (const row of rows.slice(0, MAX_EXCEL_IMPORT_ROWS)) {
     const cleanName = row.name.trim();
-    const vehicles: VehicleDetailsInput[] = row.plates.map((plate) => ({ plate }));
     const res = inviteUser(
       currentDb,
       {
-        ...(row.email ? { email: row.email } : {}),
         name: cleanName,
         phone: row.phone,
         role: 'resident',
@@ -2110,8 +2113,8 @@ export function importResidentsBatch(
         street: row.street,
         exteriorNumber: row.exteriorNumber,
         interiorNumber: row.interiorNumber,
-        carCount: vehicles.length,
-        vehicles,
+        carCount: row.carCount,
+        vehicles: row.vehicles,
       },
       actorName,
       nowIso,
